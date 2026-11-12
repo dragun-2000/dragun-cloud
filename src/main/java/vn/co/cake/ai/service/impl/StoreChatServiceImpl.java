@@ -49,6 +49,11 @@ public class StoreChatServiceImpl implements StoreChatService {
 
     private static final int QUERY_LIMIT = 24;
     private static final int RESULT_LIMIT = 6;
+    private static final String SESSION_LAST_SUGGESTED = "storeChat.lastSuggestedIds";
+    private static final String SESSION_FOCUS_PRODUCT = "storeChat.focusProductId";
+    private static final Pattern MAX_PRICE_PATTERN = Pattern.compile(
+            "(?:dưới|tầm|khoảng|<=|<)\\s*([\\d][\\d.,]*)\\s*(k|nghìn|ngàn|triệu|tr|đ|vnd)?",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final List<String> SIZE_ORDER = Arrays.asList("S", "M", "L", "XL", "XXL", "XXXL", "2XL", "3XL");
     private static final Pattern SIZE_PATTERN = Pattern.compile("\\b(xxxl|xxl|xl|[sml])\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern HEIGHT_METER = Pattern.compile("(\\d)\\s*[mM]\\s*(\\d{1,2})");
@@ -101,30 +106,62 @@ public class StoreChatServiceImpl implements StoreChatService {
     @Override
     public StoreChatResponse chat(StoreChatRequest request, HttpSession session) {
         String userMessage = request != null ? StringUtils.trimToEmpty(request.getMessage()) : "";
-        ChatIntent intent = classify(userMessage);
         BodyProfile body = resolveBodyProfile(request, session, userMessage);
-        QueryResult queryResult = resolveProducts(intent);
+        DialogueState state = loadDialogueState(session, request);
+        boolean openingTurn = hasNoDialogueContext(state, request);
+        OpeningRoute openingRoute = openingTurn ? routeOpeningTurnWithAi(userMessage) : null;
 
-        log.info("Store chat intent={}, productType={}, mode={}, dbHits={}, height={}, weight={}",
-                intent.type, intent.productTypeLabel, queryResult.mode, queryResult.products.size(),
-                body.height, body.weight);
-
-        if (queryResult.products.isEmpty()) {
-            return StoreChatResponse.builder()
-                    .message(emptyReply(intent))
-                    .products(new ArrayList<>())
-                    .needBodyInfo(false)
-                    .similarSuggestion(false)
-                    .height(body.height)
-                    .weight(body.weight)
-                    .build();
+        if (openingRoute != null && openingRoute.scope != OpeningScope.PRODUCT) {
+            log.info("Store chat opening route scope={}", openingRoute.scope);
+            String reply = openingRoute.reply;
+            if (StringUtils.isBlank(reply)) {
+                reply = generateNaturalReplyWithoutCatalog(userMessage, request, body);
+            }
+            if (StringUtils.isBlank(reply)) {
+                reply = socialFallbackText(mapOpeningToIntent(openingRoute.scope));
+            }
+            return textOnlyResponse(reply, body);
         }
 
-        List<Product> shown = queryResult.products.stream().limit(RESULT_LIMIT).collect(Collectors.toList());
-        boolean needBodyInfo = !body.complete();
-        boolean similar = queryResult.mode == QueryMode.SIMILAR;
-        String factualReply = factualReply(intent, queryResult, shown);
-        if (needBodyInfo) {
+        ChatIntent intent = classify(userMessage);
+        if (openingRoute != null && openingRoute.scope == OpeningScope.PRODUCT) {
+            enrichIntentFromOpeningRoute(intent, openingRoute, userMessage);
+        }
+
+        if (isSocialIntent(intent.type)) {
+            return buildSocialResponse(intent.type, body, userMessage, request);
+        }
+
+        TurnType turnType = resolveTurnType(userMessage, intent, body, state);
+        Long focusProductId = resolveFocusProductId(turnType, state, userMessage);
+        TurnCatalog turnCatalog = resolveCatalogForTurn(turnType, intent, state, focusProductId, userMessage);
+
+        log.info("Store chat turn={}, intent={}, productType={}, mode={}, catalogHits={}, focus={}, height={}, weight={}",
+                turnType, intent.type, intent.productTypeLabel, turnCatalog.mode, turnCatalog.products.size(),
+                focusProductId, body.height, body.weight);
+
+        if (turnType == TurnType.BROWSE && turnCatalog.products.isEmpty()) {
+            if (openingTurn || isWeakProductQuery(userMessage, intent)) {
+                String natural = generateNaturalReplyWithoutCatalog(userMessage, request, body);
+                if (StringUtils.isNotBlank(natural)) {
+                    return textOnlyResponse(natural, body);
+                }
+            }
+            return textOnlyResponse(emptyReply(intent), body);
+        }
+
+        List<Product> catalog = turnCatalog.products;
+        List<Product> shown = catalog.stream().limit(RESULT_LIMIT).collect(Collectors.toList());
+        boolean sizeTurn = turnType == TurnType.SIZE_CLARIFY
+                || turnType == TurnType.SIZE_ON_PRODUCT
+                || turnType == TurnType.BODY_UPDATE;
+        boolean needBodyInfo = sizeTurn && !body.complete();
+        boolean similar = turnCatalog.mode == QueryMode.SIMILAR && turnType == TurnType.BROWSE;
+
+        String factualReply = turnType == TurnType.SIZE_CLARIFY
+                ? sizeClarifyFallback(state.lastProducts, body)
+                : factualReply(intent, turnCatalog, shown);
+        if (needBodyInfo && turnType != TurnType.SIZE_CLARIFY) {
             factualReply += askBodyQuestion(body);
         }
 
@@ -133,10 +170,16 @@ public class StoreChatServiceImpl implements StoreChatService {
         String reply = factualReply;
         try {
             String aiJson = openAIService.callGPT(
-                    buildSystemPrompt(intent, body, queryResult.mode),
-                    buildUserPrompt(userMessage, shown, request, intent, body, queryResult.mode));
+                    buildSystemPrompt(turnType, intent, body, turnCatalog.mode),
+                    buildUserPrompt(userMessage, shown, request, intent, body, turnType, turnCatalog.mode,
+                            focusProductId, state.lastProducts, intent.maxPrice));
             AiPick pick = parseAiPick(aiJson);
-            ranked = rankWithinCatalog(pick, shown);
+            if (turnType == TurnType.SIZE_CLARIFY) {
+                pick.productIds = new ArrayList<>();
+                ranked = new ArrayList<>();
+            } else {
+                ranked = rankWithinCatalog(pick, shown);
+            }
             recommendedSizes = resolveRecommendedSizes(ranked, pick, body);
             reply = StringUtils.isNotBlank(pick.reply) ? pick.reply : factualReply;
             if (needBodyInfo && !reply.contains("chiều cao") && !reply.contains("cân nặng")) {
@@ -147,13 +190,24 @@ public class StoreChatServiceImpl implements StoreChatService {
                 reply = similarPrefix(intent) + " " + reply;
             }
         } catch (Exception e) {
-            log.warn("Store chat AI skipped, returning DB result: {}", e.getMessage());
-            recommendedSizes = resolveRecommendedSizes(shown, new AiPick(), body);
+            log.warn("Store chat AI skipped, returning fallback: {}", e.getMessage());
+            if (turnType == TurnType.SIZE_CLARIFY) {
+                ranked = new ArrayList<>();
+            } else if (!shown.isEmpty()) {
+                ranked = shown;
+                recommendedSizes = resolveRecommendedSizes(shown, new AiPick(), body);
+            }
         }
+
+        updateDialogueSession(session, turnType, ranked, focusProductId);
+
+        List<StoreChatProductCard> cards = turnType == TurnType.SIZE_CLARIFY
+                ? new ArrayList<>()
+                : toCards(ranked, recommendedSizes);
 
         return StoreChatResponse.builder()
                 .message(reply)
-                .products(toCards(ranked, recommendedSizes))
+                .products(cards)
                 .needBodyInfo(needBodyInfo)
                 .similarSuggestion(similar)
                 .height(body.height)
@@ -169,6 +223,14 @@ public class StoreChatServiceImpl implements StoreChatService {
             return intent;
         }
         String lower = message.toLowerCase(Locale.ROOT);
+
+        IntentType social = detectSocialIntent(lower, message);
+        if (social != null) {
+            intent.type = social;
+            return intent;
+        }
+
+        intent.maxPrice = parseMaxPriceVnd(lower);
 
         ProductTypeDef productType = detectProductType(lower);
         if (productType != null) {
@@ -454,14 +516,14 @@ public class StoreChatServiceImpl implements StoreChatService {
         return ranked;
     }
 
-    private String factualReply(ChatIntent intent, QueryResult queryResult, List<Product> shown) {
-        if (queryResult.mode == QueryMode.SIMILAR) {
+    private String factualReply(ChatIntent intent, TurnCatalog turnCatalog, List<Product> shown) {
+        if (turnCatalog.mode == QueryMode.SIMILAR) {
             return similarPrefix(intent)
                     + " Mình gợi ý " + shown.size()
                     + " món gần đúng trong cùng nhóm. Bấm Xem hoặc Thêm giỏ nếu bạn muốn.";
         }
         if (StringUtils.isNotBlank(intent.productTypeLabel)) {
-            return "Có " + queryResult.products.size() + " món \"" + intent.productTypeLabel
+            return "Có " + turnCatalog.products.size() + " món \"" + intent.productTypeLabel
                     + "\" khớp yêu cầu. Gửi bạn " + shown.size()
                     + " món. Bấm Xem để vào chi tiết hoặc Thêm giỏ để mua.";
         }
@@ -479,7 +541,7 @@ public class StoreChatServiceImpl implements StoreChatService {
             default:
                 source = "kết quả tìm theo tên trên website";
         }
-        return "Mình lấy đúng " + source + ". Có " + queryResult.products.size() + " món khớp, gửi bạn "
+        return "Mình lấy đúng " + source + ". Có " + turnCatalog.products.size() + " món khớp, gửi bạn "
                 + shown.size() + " món. Bấm Xem để vào chi tiết hoặc Thêm giỏ để mua.";
     }
 
@@ -505,21 +567,39 @@ public class StoreChatServiceImpl implements StoreChatService {
         }
     }
 
-    private String buildSystemPrompt(ChatIntent intent, BodyProfile body, QueryMode mode) {
+    private String buildSystemPrompt(TurnType turnType, ChatIntent intent, BodyProfile body, QueryMode mode) {
+        String persona = "Bạn là nhân viên nữ tư vấn bán hàng tại De Basé. Xưng em, gọi khách anh/chị.\n";
         String sizeRule = body.complete()
                 ? "Khách có chiều cao " + body.height + "cm, cân nặng " + body.weight + "kg.\n" +
                   "BẮT BUỘC chọn size từ BẢNG ĐO (description_size) của từng sản phẩm, không đoán bừa.\n" +
                   "Thứ tự rộng: S→M→L→XL→XXL. Trả sizes {\"productId\":\"M\"} với size CÓ TRONG sizes của sản phẩm.\n"
                 : "Khách CHƯA có chiều cao/cân nặng. ĐỪNG chọn size mặc định (đặc biệt không gắn XL).\n" +
                   "Hãy hỏi thêm chiều cao (cm) và cân nặng (kg) để tư vấn size từ bảng đo sản phẩm.\n";
-        String modeRule = mode == QueryMode.SIMILAR
-                ? "mode=SIMILAR: catalog là gợi ý thay thế. Reply PHẢI nói rõ không có đúng loại khách hỏi rồi mới gợi ý tương tự.\n"
-                : "mode=EXACT: catalog đã khớp đúng loại khách hỏi. Chỉ recommend các id này, không đề xuất loại khác.\n";
-        String typeRule = StringUtils.isNotBlank(intent.productTypeLabel)
-                ? "Khách hỏi: \"" + intent.productTypeLabel + "\". CẤM recommend sản phẩm lệch loại.\n"
-                : "";
-        return "Bạn là stylist De Basé. Catalog ĐÃ LỌC từ database, intent=" + intent.type + ".\n" +
-                modeRule + typeRule +
+        String turnRule;
+        switch (turnType) {
+            case SIZE_CLARIFY:
+                turnRule = "turnType=SIZE_CLARIFY: Hỏi khách chọn món trong LAST_SUGGESTED hoặc gõ tên SP. "
+                        + "BẮT BUỘC productIds=[] — không gợi ý lại list browse.\n";
+                break;
+            case REFINE:
+                turnRule = "turnType=REFINE: Chỉ recommend id trong CATALOG (món khớp tên). Không kéo lại cả nhóm cũ.\n";
+                break;
+            case SIZE_ON_PRODUCT:
+            case BODY_UPDATE:
+                turnRule = "turnType=" + turnType + ": Chỉ tư vấn đúng món trong CATALOG (focus). "
+                        + "Size phải thuộc sizes của SP.\n";
+                break;
+            default:
+                String modeRule = mode == QueryMode.SIMILAR
+                        ? "mode=SIMILAR: catalog là gợi ý thay thế. Reply PHẢI nói rõ không có đúng loại khách hỏi rồi mới gợi ý tương tự.\n"
+                        : "mode=EXACT: catalog đã khớp đúng loại khách hỏi. Chỉ recommend các id này.\n";
+                String typeRule = StringUtils.isNotBlank(intent.productTypeLabel)
+                        ? "Khách hỏi: \"" + intent.productTypeLabel + "\". CẤM recommend sản phẩm lệch loại.\n"
+                        : "";
+                turnRule = "turnType=BROWSE: " + modeRule + typeRule
+                        + "Không hỏi size trừ khi khách đã hỏi size (lượt size tách riêng).\n";
+        }
+        return persona + turnRule +
                 "Nguồn SP: SALE=discount>0; NEW IN/BEST SELLER/TOP/BOTTOM=categories; search=name.\n" +
                 sizeRule +
                 "CHỈ dùng productId trong catalog. CẤM bịa sản phẩm.\n" +
@@ -527,25 +607,35 @@ public class StoreChatServiceImpl implements StoreChatService {
     }
 
     private String buildUserPrompt(String message, List<Product> candidates, StoreChatRequest request,
-                                   ChatIntent intent, BodyProfile body, QueryMode mode) {
+                                   ChatIntent intent, BodyProfile body, TurnType turnType, QueryMode mode,
+                                   Long focusProductId, List<Product> lastSuggested, Integer maxPrice) {
         StringBuilder sb = new StringBuilder();
-        sb.append("mode=").append(mode)
+        sb.append("turnType=").append(turnType)
+                .append(" | mode=").append(mode)
                 .append(" | Intent: ").append(intent.type)
                 .append(" | productType=").append(intent.productTypeLabel)
                 .append(" | nav=").append(intent.navCategory)
-                .append(" | name=").append(intent.nameKeyword).append("\n");
+                .append(" | name=").append(intent.nameKeyword);
+        if (focusProductId != null) {
+            sb.append(" | focusProductId=").append(focusProductId);
+        }
+        sb.append("\n");
         if (intent.matchTokens != null && !intent.matchTokens.isEmpty()) {
             sb.append("matchTokens=").append(intent.matchTokens)
                     .append(" | excludeTokens=").append(intent.excludeTokens).append("\n");
+        }
+        if (maxPrice != null && maxPrice > 0) {
+            sb.append("maxPrice=").append(maxPrice).append(" VND\n");
         }
         if (body.complete()) {
             sb.append("Khách: ").append(body.height).append("cm / ").append(body.weight).append("kg")
                     .append(" (nguồn: ").append(body.source).append(")\n");
         } else {
-            sb.append("Khách chưa có đủ chiều cao/cân nặng.\n");
+            sb.append("Số đo khách: chưa đủ cm/kg\n");
         }
         sb.append("Câu hỏi: ").append(message).append("\n\n");
         if (request != null && request.getConversationHistory() != null && !request.getConversationHistory().isEmpty()) {
+            sb.append("HISTORY:\n");
             int start = Math.max(0, request.getConversationHistory().size() - 4);
             for (int i = start; i < request.getConversationHistory().size(); i++) {
                 Map<String, String> turn = request.getConversationHistory().get(i);
@@ -554,18 +644,29 @@ public class StoreChatServiceImpl implements StoreChatService {
             }
             sb.append("\n");
         }
+        if (turnType != TurnType.BROWSE && lastSuggested != null && !lastSuggested.isEmpty()) {
+            sb.append("LAST_SUGGESTED (tham chiếu, không phải catalog mới):\n");
+            for (Product p : lastSuggested) {
+                sb.append("- id=").append(p.getId()).append(" | ").append(p.getName()).append("\n");
+            }
+            sb.append("\n");
+        }
         sb.append("CATALOG:\n");
-        for (Product p : candidates) {
-            ProductResponse view = new ProductResponse(p);
-            sb.append("- id=").append(p.getId())
-                    .append(" | ").append(p.getName())
-                    .append(" | giá=").append(view.getDiscountPriceDisplay())
-                    .append(" | sizes=").append(StringUtils.defaultString(p.getSizes()))
-                    .append(" | discount%=").append(p.getDiscount())
-                    .append(" | categories=").append(StringUtils.defaultString(p.getCategories()))
-                    .append("\n  BẢNG ĐO (description_size): ")
-                    .append(trimSizeChart(p.getDescriptionSize()))
-                    .append("\n");
+        if (candidates == null || candidates.isEmpty()) {
+            sb.append("(empty — productIds phải [])\n");
+        } else {
+            for (Product p : candidates) {
+                ProductResponse view = new ProductResponse(p);
+                sb.append("- id=").append(p.getId())
+                        .append(" | ").append(p.getName())
+                        .append(" | giá=").append(view.getDiscountPriceDisplay())
+                        .append(" | sizes=").append(StringUtils.defaultString(p.getSizes()))
+                        .append(" | discount%=").append(p.getDiscount())
+                        .append(" | categories=").append(StringUtils.defaultString(p.getCategories()))
+                        .append("\n  BẢNG ĐO (description_size): ")
+                        .append(trimSizeChart(p.getDescriptionSize()))
+                        .append("\n");
+            }
         }
         return sb.toString();
     }
@@ -684,11 +785,21 @@ public class StoreChatServiceImpl implements StoreChatService {
     }
 
     private enum IntentType {
+        GREETING, THANKS, HELP, OUT_OF_SCOPE,
         SALE, NEW_IN, NAV, SEARCH
+    }
+
+    private enum TurnType {
+        BROWSE, SIZE_CLARIFY, REFINE, SIZE_ON_PRODUCT, BODY_UPDATE
     }
 
     private enum QueryMode {
         EXACT, SIMILAR
+    }
+
+    /** Phạm vi tin mở — LLM định tuyến trước khi browse DB. */
+    private enum OpeningScope {
+        PRODUCT, GREETING, THANKS, HELP, OFF_TOPIC, CASUAL
     }
 
     private static class QueryResult {
@@ -735,6 +846,570 @@ public class StoreChatServiceImpl implements StoreChatService {
         private String productTypeLabel;
         private List<String> matchTokens;
         private List<String> excludeTokens;
+        private Integer maxPrice;
+    }
+
+    private static class DialogueState {
+        private final List<Long> lastSuggestedIds;
+        private final List<Product> lastProducts;
+        private final Long focusProductId;
+
+        DialogueState(List<Long> lastSuggestedIds, List<Product> lastProducts, Long focusProductId) {
+            this.lastSuggestedIds = lastSuggestedIds != null ? lastSuggestedIds : new ArrayList<>();
+            this.lastProducts = lastProducts != null ? lastProducts : new ArrayList<>();
+            this.focusProductId = focusProductId;
+        }
+    }
+
+    private static class TurnCatalog {
+        private final QueryMode mode;
+        private final List<Product> products;
+
+        TurnCatalog(QueryMode mode, List<Product> products) {
+            this.mode = mode;
+            this.products = products != null ? products : new ArrayList<>();
+        }
+    }
+
+    private static class OpeningRoute {
+        private OpeningScope scope = OpeningScope.PRODUCT;
+        private String reply;
+        private String productKeywords;
+    }
+
+    private boolean hasNoDialogueContext(DialogueState state, StoreChatRequest request) {
+        if (state == null || !state.lastProducts.isEmpty() || state.focusProductId != null) {
+            return false;
+        }
+        if (request != null && request.getContextProductIds() != null && !request.getContextProductIds().isEmpty()) {
+            return false;
+        }
+        if (request != null && request.getConversationHistory() != null) {
+            long userTurns = request.getConversationHistory().stream()
+                    .filter(t -> "user".equalsIgnoreCase(t.getOrDefault("role", "")))
+                    .count();
+            return userTurns <= 1;
+        }
+        return true;
+    }
+
+    private OpeningRoute routeOpeningTurnWithAi(String message) {
+        if (StringUtils.isBlank(message)) {
+            return null;
+        }
+        try {
+            String system = "Bạn định tuyến TIN NHẮN ĐẦU (chưa có sản phẩm trước đó) cho chat De Basé — thời trang nam.\n"
+                    + "Trả JSON thuần: {\"scope\":\"PRODUCT|GREETING|THANKS|HELP|OFF_TOPIC|CASUAL\","
+                    + "\"reply\":string|null,\"productKeywords\":string|null}\n"
+                    + "PRODUCT: khách muốn tìm/mua/xem đồ (loại món, sale, new in, ngân sách…). reply=null.\n"
+                    + "CASUAL: tám chuyện, thời tiết, cảm xúc (vd trời nóng) — reply 1–2 câu tiếng Việt tự nhiên, "
+                    + "xưng em gọi anh, gợi ý nhẹ mặc gì phù hợp, KHÔNG nói 'không tìm thấy sản phẩm'.\n"
+                    + "OFF_TOPIC: chính trị, tin tức không liên quan — reply lịch sự, kéo về thời trang De Basé.\n"
+                    + "GREETING/THANKS/HELP: reply tự nhiên, không máy móc.\n"
+                    + "productKeywords: chỉ khi scope=PRODUCT, cụm ngắn để tìm SP (vd: áo phông, sale).\n";
+            String user = "Tin khách: " + message;
+            return parseOpeningRoute(openAIService.callGPT(system, user));
+        } catch (Exception e) {
+            log.warn("Opening turn router skipped: {}", e.getMessage());
+            return ruleBasedOpeningRoute(message);
+        }
+    }
+
+    private OpeningRoute ruleBasedOpeningRoute(String message) {
+        String lower = message.toLowerCase(Locale.ROOT);
+        if (looksLikeProductBrowse(lower)) {
+            return null;
+        }
+        OpeningRoute route = new OpeningRoute();
+        if (isMostlyGreeting(lower, message)) {
+            route.scope = OpeningScope.GREETING;
+            route.reply = socialFallbackText(IntentType.GREETING);
+            return route;
+        }
+        if (containsAny(lower, "cảm ơn", "cam on", "thanks")) {
+            route.scope = OpeningScope.THANKS;
+            route.reply = socialFallbackText(IntentType.THANKS);
+            return route;
+        }
+        if (isCasualSmallTalk(lower)) {
+            route.scope = OpeningScope.CASUAL;
+            route.reply = null;
+            return route;
+        }
+        return null;
+    }
+
+    private boolean isCasualSmallTalk(String lower) {
+        return containsAny(lower, "trời nóng", "tro i nong", "nóng quá", "nong qua", "nắng quá", "nang qua",
+                "trời lạnh", "tro i lanh", "mưa", "mua troi", "mệt quá", "met qua", "chán quá", "buồn")
+                && !looksLikeProductBrowse(lower);
+    }
+
+    private OpeningRoute parseOpeningRoute(String aiJson) {
+        OpeningRoute route = new OpeningRoute();
+        try {
+            JsonNode root = objectMapper.readTree(extractJson(aiJson));
+            String scopeRaw = root.path("scope").asText("PRODUCT").toUpperCase(Locale.ROOT);
+            route.scope = OpeningScope.valueOf(scopeRaw);
+            JsonNode replyNode = root.path("reply");
+            route.reply = replyNode.isMissingNode() || replyNode.isNull() ? null : replyNode.asText();
+            JsonNode kw = root.path("productKeywords");
+            route.productKeywords = kw.isMissingNode() || kw.isNull() ? null : StringUtils.trimToNull(kw.asText());
+        } catch (Exception e) {
+            log.warn("Cannot parse opening route JSON: {}", e.getMessage());
+            return null;
+        }
+        return route;
+    }
+
+    private void enrichIntentFromOpeningRoute(ChatIntent intent, OpeningRoute route, String message) {
+        if (intent == null || route == null || StringUtils.isBlank(route.productKeywords)) {
+            return;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        ProductTypeDef type = detectProductType(route.productKeywords.toLowerCase(Locale.ROOT));
+        if (type == null) {
+            type = detectProductType(lower);
+        }
+        if (type != null) {
+            intent.productTypeLabel = type.label;
+            intent.matchTokens = type.matchTokens;
+            intent.excludeTokens = type.excludeTokens;
+            intent.nameKeyword = type.primarySearchToken();
+            intent.shopHint = type.shopHint;
+            intent.type = IntentType.SEARCH;
+        } else if (StringUtils.isBlank(intent.nameKeyword)) {
+            intent.nameKeyword = StringUtils.abbreviate(route.productKeywords, 40);
+            intent.type = IntentType.SEARCH;
+        }
+    }
+
+    private boolean isWeakProductQuery(String message, ChatIntent intent) {
+        if (StringUtils.isNotBlank(intent.productTypeLabel)) {
+            return false;
+        }
+        if (intent.type == IntentType.SALE || intent.type == IntentType.NEW_IN || intent.type == IntentType.NAV) {
+            return false;
+        }
+        return !looksLikeProductBrowse(message.toLowerCase(Locale.ROOT));
+    }
+
+    private String generateNaturalReplyWithoutCatalog(String userMessage, StoreChatRequest request, BodyProfile body) {
+        try {
+            String system = "Bạn là nhân viên nữ tư vấn De Basé (thời trang nam). Xưng em, gọi khách anh.\n"
+                    + "Khách vừa nhắn nhưng chưa có sản phẩm khớp trong catalog.\n"
+                    + "Trả lời 1–3 câu tự nhiên, đồng cảm nếu cần, gợi ý hướng tìm đồ (áo phông, sơ mi, quần jean, sale…).\n"
+                    + "CẤM câu máy móc kiểu 'Không tìm thấy sản phẩm khớp trên website'.\n"
+                    + "JSON thuần: {\"reply\":\"...\"}\n";
+            String user = buildCasualUserBlock(userMessage, request, body);
+            AiPick pick = parseAiPick(openAIService.callGPT(system, user));
+            return pick.reply;
+        } catch (Exception e) {
+            log.warn("Natural no-catalog reply skipped: {}", e.getMessage());
+            if (isCasualSmallTalk(userMessage.toLowerCase(Locale.ROOT))) {
+                return "Dạ trời nóng thật anh ạ. Anh có thể xem áo phông hoặc sơ mi vải mát bên em; "
+                        + "nhắn em \"áo phông\" hoặc \"sơ mi\" em gửi mẫu cho anh nhé.";
+            }
+            return null;
+        }
+    }
+
+    private String generateSocialReplyWithAi(IntentType type, String userMessage, StoreChatRequest request) {
+        try {
+            String system = "Bạn là nhân viên nữ tư vấn De Basé. Xưng em, gọi khách anh.\n"
+                    + "Loại lượt: " + type + ". Trả lời ngắn, tự nhiên, không giống chatbot máy móc.\n"
+                    + "JSON thuần: {\"reply\":\"...\"}\n";
+            String user = buildCasualUserBlock(userMessage, request, null);
+            return parseAiPick(openAIService.callGPT(system, user)).reply;
+        } catch (Exception e) {
+            log.warn("Social AI reply skipped: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String buildCasualUserBlock(String userMessage, StoreChatRequest request, BodyProfile body) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Tin khách: ").append(userMessage).append("\n");
+        if (body != null && body.complete()) {
+            sb.append("Số đo: ").append(body.height).append("cm, ").append(body.weight).append("kg\n");
+        }
+        if (request != null && request.getConversationHistory() != null && !request.getConversationHistory().isEmpty()) {
+            sb.append("HISTORY:\n");
+            int start = Math.max(0, request.getConversationHistory().size() - 3);
+            for (int i = start; i < request.getConversationHistory().size(); i++) {
+                Map<String, String> turn = request.getConversationHistory().get(i);
+                sb.append(turn.getOrDefault("role", "user")).append(": ")
+                        .append(turn.getOrDefault("content", "")).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private boolean isSocialIntent(IntentType type) {
+        return type == IntentType.GREETING || type == IntentType.THANKS
+                || type == IntentType.HELP || type == IntentType.OUT_OF_SCOPE;
+    }
+
+    private IntentType detectSocialIntent(String lower, String raw) {
+        if (looksLikeProductBrowse(lower)) {
+            return null;
+        }
+        if (isMostlyGreeting(lower, raw)) {
+            return IntentType.GREETING;
+        }
+        if (containsAny(lower, "cảm ơn", "cam on", "thanks", "thank you", "thank")) {
+            return IntentType.THANKS;
+        }
+        if (containsAny(lower, "tư vấn gì", "tu van gi", "bạn tư vấn", "ban tu van", "có gì hay", "co gi hay",
+                "hướng dẫn", "huong dan", "giúp gì", "giup gi")) {
+            return IntentType.HELP;
+        }
+        if (isCasualSmallTalk(lower)) {
+            return IntentType.OUT_OF_SCOPE;
+        }
+        if (containsAny(lower, "thời tiết", "thoi tiet", "bóng đá", "bong da", "chính trị", "chinh tri",
+                "bitcoin", "chứng khoán", "chung khoan", "covid", "dịch bệnh")) {
+            return IntentType.OUT_OF_SCOPE;
+        }
+        return null;
+    }
+
+    private boolean looksLikeProductBrowse(String lower) {
+        if (detectProductType(lower) != null) {
+            return true;
+        }
+        return containsAny(lower, "sale", "giảm giá", "giam gia", "new in", "hàng mới", "hang moi",
+                "best seller", "jean", "kaki", "hoodie", "quần", "quan ", "áo ", "ao ");
+    }
+
+    private boolean isMostlyGreeting(String lower, String raw) {
+        if (raw.length() > 60) {
+            return false;
+        }
+        String stripped = lower.replaceAll("[^\\p{L}\\p{N}\\s]", " ").trim();
+        stripped = stripped.replaceAll("\\b(xin|chào|cha o|hello|hi|hey|dạ|da|ạ|a)\\b", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return containsAny(lower, "xin chào", "xin chao", "hello", "hi ", " chào", "chào bạn", "chao ban")
+                && stripped.length() <= 8;
+    }
+
+    private StoreChatResponse buildSocialResponse(IntentType type, BodyProfile body, String userMessage,
+                                                  StoreChatRequest request) {
+        String message = generateSocialReplyWithAi(type, userMessage, request);
+        if (StringUtils.isBlank(message)) {
+            message = socialFallbackText(type);
+        }
+        return textOnlyResponse(message, body);
+    }
+
+    private StoreChatResponse textOnlyResponse(String message, BodyProfile body) {
+        return StoreChatResponse.builder()
+                .message(message)
+                .products(new ArrayList<>())
+                .needBodyInfo(false)
+                .similarSuggestion(false)
+                .height(body.height)
+                .weight(body.weight)
+                .build();
+    }
+
+    private String socialFallbackText(IntentType type) {
+        switch (type) {
+            case GREETING:
+                return "Chào anh ạ, em là tư vấn viên De Basé đây. Anh muốn xem áo, quần, giày hay món đang sale ạ?";
+            case THANKS:
+                return "Dạ không có gì ạ. Anh cần em gợi ý thêm món nào cứ nhắn em nhé.";
+            case HELP:
+                return "Em có thể gợi ý áo/quần/giày/phụ kiện, NEW IN, SALE, lọc ngân sách và tư vấn size khi anh chọn món ạ.";
+            default:
+                return "Em chỉ tư vấn thời trang nam trên De Basé thôi ạ. Anh muốn xem áo, quần hay món sale nào?";
+        }
+    }
+
+    private IntentType mapOpeningToIntent(OpeningScope scope) {
+        switch (scope) {
+            case GREETING:
+                return IntentType.GREETING;
+            case THANKS:
+                return IntentType.THANKS;
+            case HELP:
+                return IntentType.HELP;
+            default:
+                return IntentType.OUT_OF_SCOPE;
+        }
+    }
+
+    private DialogueState loadDialogueState(HttpSession session, StoreChatRequest request) {
+        List<Long> ids = new ArrayList<>();
+        if (session != null) {
+            Object fromSession = session.getAttribute(SESSION_LAST_SUGGESTED);
+            if (fromSession instanceof List) {
+                for (Object o : (List<?>) fromSession) {
+                    if (o instanceof Number) {
+                        ids.add(((Number) o).longValue());
+                    }
+                }
+            }
+        }
+        if (request != null && request.getContextProductIds() != null) {
+            for (Long id : request.getContextProductIds()) {
+                if (id != null && !ids.contains(id)) {
+                    ids.add(id);
+                }
+            }
+        }
+        Long focus = null;
+        if (session != null) {
+            Object focusObj = session.getAttribute(SESSION_FOCUS_PRODUCT);
+            if (focusObj instanceof Number) {
+                focus = ((Number) focusObj).longValue();
+            }
+        }
+        List<Product> lastProducts = ids.isEmpty() ? new ArrayList<>() : loadProductsByIds(ids);
+        return new DialogueState(ids, lastProducts, focus);
+    }
+
+    private List<Product> loadProductsByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Product> found = productRepository.findAllByIdIn(ids);
+        Map<Long, Product> byId = found.stream()
+                .collect(Collectors.toMap(Product::getId, p -> p, (a, b) -> a, LinkedHashMap::new));
+        List<Product> ordered = new ArrayList<>();
+        for (Long id : ids) {
+            Product p = byId.get(id);
+            if (p != null) {
+                ordered.add(p);
+            }
+        }
+        return ordered;
+    }
+
+    private TurnType resolveTurnType(String message, ChatIntent intent, BodyProfile body, DialogueState state) {
+        String lower = message.toLowerCase(Locale.ROOT);
+        boolean sizeAsk = isSizeIntent(lower);
+        Long matchedId = matchProductInLastSuggested(message, state.lastProducts);
+        Long focus = state.focusProductId != null ? state.focusProductId : matchedId;
+        boolean mostlyMeasures = isMostlyBodyUpdate(message, body);
+
+        if (mostlyMeasures && focus != null) {
+            return TurnType.BODY_UPDATE;
+        }
+        if (sizeAsk && focus == null && matchedId == null) {
+            return TurnType.SIZE_CLARIFY;
+        }
+        if (matchedId != null && sizeAsk) {
+            return TurnType.SIZE_ON_PRODUCT;
+        }
+        if (matchedId != null && !sizeAsk) {
+            return TurnType.REFINE;
+        }
+        if (sizeAsk && focus != null) {
+            return TurnType.SIZE_ON_PRODUCT;
+        }
+        if (sizeAsk && !state.lastProducts.isEmpty() && matchedId == null) {
+            return TurnType.SIZE_CLARIFY;
+        }
+        return TurnType.BROWSE;
+    }
+
+    private Long resolveFocusProductId(TurnType turnType, DialogueState state, String message) {
+        Long matched = matchProductInLastSuggested(message, state.lastProducts);
+        if (matched != null) {
+            return matched;
+        }
+        if (turnType == TurnType.SIZE_ON_PRODUCT || turnType == TurnType.BODY_UPDATE) {
+            return state.focusProductId;
+        }
+        return null;
+    }
+
+    private TurnCatalog resolveCatalogForTurn(TurnType turnType, ChatIntent intent, DialogueState state,
+                                              Long focusProductId, String userMessage) {
+        switch (turnType) {
+            case SIZE_CLARIFY:
+                return new TurnCatalog(QueryMode.EXACT, new ArrayList<>());
+            case REFINE:
+                return new TurnCatalog(QueryMode.EXACT, filterLastSuggestedByMessage(userMessage, state.lastProducts));
+            case SIZE_ON_PRODUCT:
+            case BODY_UPDATE:
+                if (focusProductId == null) {
+                    return new TurnCatalog(QueryMode.EXACT, new ArrayList<>());
+                }
+                Product focus = productRepository.findById(focusProductId).orElse(null);
+                if (focus == null) {
+                    return new TurnCatalog(QueryMode.EXACT, new ArrayList<>());
+                }
+                return new TurnCatalog(QueryMode.EXACT, Arrays.asList(focus));
+            default:
+                QueryResult queryResult = resolveProducts(intent);
+                List<Product> products = applyMaxPriceFilter(queryResult.products, intent.maxPrice);
+                return new TurnCatalog(queryResult.mode, products);
+        }
+    }
+
+    private boolean isSizeIntent(String lower) {
+        if (SIZE_PATTERN.matcher(lower).find()) {
+            return true;
+        }
+        return containsAny(lower, "size", "cỡ", " co ", "mặc size", "mac size", "chốt size", "chot size",
+                "tư vấn size", "tu van size", "hỏi size", "hoi size", "mặc m", "mac m");
+    }
+
+    private boolean isMostlyBodyUpdate(String message, BodyProfile body) {
+        if (StringUtils.isBlank(message)) {
+            return false;
+        }
+        BodyProfile probe = new BodyProfile();
+        parseBodyFromMessage(message, probe);
+        if (!has(probe.height) && !has(probe.weight)) {
+            return false;
+        }
+        String stripped = message.toLowerCase(Locale.ROOT)
+                .replaceAll("(?:cao|chiều cao|nặng|cân nặng|\\d{2,3}\\s*cm|\\d{2,3}\\s*kg|1\\s*[mM]\\s*\\d{1,2})", " ")
+                .replaceAll("[^\\p{L}\\p{N}\\s]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return stripped.length() <= 12;
+    }
+
+    private Long matchProductInLastSuggested(String message, List<Product> lastProducts) {
+        if (lastProducts == null || lastProducts.isEmpty() || StringUtils.isBlank(message)) {
+            return null;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        Long bestId = null;
+        int bestScore = 0;
+        for (Product p : lastProducts) {
+            if (p == null || StringUtils.isBlank(p.getName())) {
+                continue;
+            }
+            String name = p.getName().toLowerCase(Locale.ROOT);
+            if (name.length() >= 4 && lower.contains(name)) {
+                if (name.length() > bestScore) {
+                    bestScore = name.length();
+                    bestId = p.getId();
+                }
+                continue;
+            }
+            for (String part : name.split("\\s+")) {
+                if (part.length() >= 5 && lower.contains(part)) {
+                    if (part.length() > bestScore) {
+                        bestScore = part.length();
+                        bestId = p.getId();
+                    }
+                }
+            }
+        }
+        return bestId;
+    }
+
+    private List<Product> filterLastSuggestedByMessage(String message, List<Product> lastProducts) {
+        if (lastProducts == null || lastProducts.isEmpty()) {
+            return new ArrayList<>();
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        List<Product> matched = new ArrayList<>();
+        for (Product p : lastProducts) {
+            if (p == null || StringUtils.isBlank(p.getName())) {
+                continue;
+            }
+            String name = p.getName().toLowerCase(Locale.ROOT);
+            if (lower.contains(name)) {
+                matched.add(p);
+                continue;
+            }
+            for (String part : name.split("\\s+")) {
+                if (part.length() >= 5 && lower.contains(part)) {
+                    matched.add(p);
+                    break;
+                }
+            }
+        }
+        return matched;
+    }
+
+    private List<Product> applyMaxPriceFilter(List<Product> products, Integer maxPriceVnd) {
+        if (products == null || maxPriceVnd == null || maxPriceVnd <= 0) {
+            return products != null ? products : new ArrayList<>();
+        }
+        return products.stream()
+                .filter(p -> {
+                    if (p.getFinalPrice() == null) {
+                        return true;
+                    }
+                    return p.getFinalPrice().intValue() <= maxPriceVnd;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private Integer parseMaxPriceVnd(String lower) {
+        Matcher matcher = MAX_PRICE_PATTERN.matcher(lower);
+        Integer best = null;
+        while (matcher.find()) {
+            Integer vnd = parseMoneyToken(matcher.group(1), matcher.group(2));
+            if (vnd != null && vnd > 0 && (best == null || vnd < best)) {
+                best = vnd;
+            }
+        }
+        return best;
+    }
+
+    private Integer parseMoneyToken(String numberPart, String unitPart) {
+        if (StringUtils.isBlank(numberPart)) {
+            return null;
+        }
+        String digits = numberPart.replace(".", "").replace(",", "");
+        if (!StringUtils.isNumeric(digits)) {
+            return null;
+        }
+        long value = Long.parseLong(digits);
+        String unit = unitPart == null ? "" : unitPart.toLowerCase(Locale.ROOT);
+        if (unit.contains("tr") || unit.contains("triệu")) {
+            value *= 1_000_000L;
+        } else if (unit.contains("k") || unit.contains("ngh") || unit.contains("ngàn")) {
+            value *= 1_000L;
+        } else if (value < 1000) {
+            value *= 1_000L;
+        }
+        if (value > Integer.MAX_VALUE) {
+            return Integer.MAX_VALUE;
+        }
+        return (int) value;
+    }
+
+    private String sizeClarifyFallback(List<Product> lastSuggested, BodyProfile body) {
+        StringBuilder sb = new StringBuilder("Anh cho em biết món anh muốn tư vấn size trong các mẫu vừa gửi");
+        if (lastSuggested != null && !lastSuggested.isEmpty()) {
+            sb.append(" (");
+            sb.append(lastSuggested.stream().map(Product::getName).limit(3).collect(Collectors.joining(", ")));
+            sb.append(")");
+        }
+        sb.append(", hoặc gõ tên sản phẩm giúp em.");
+        if (!body.complete()) {
+            sb.append(askBodyQuestion(body));
+        }
+        return sb.toString();
+    }
+
+    private void updateDialogueSession(HttpSession session, TurnType turnType, List<Product> ranked,
+                                       Long focusProductId) {
+        if (session == null) {
+            return;
+        }
+        if (turnType == TurnType.BROWSE && ranked != null && !ranked.isEmpty()) {
+            List<Long> ids = ranked.stream().map(Product::getId).collect(Collectors.toList());
+            session.setAttribute(SESSION_LAST_SUGGESTED, ids);
+            session.removeAttribute(SESSION_FOCUS_PRODUCT);
+            return;
+        }
+        if (focusProductId != null && (turnType == TurnType.REFINE
+                || turnType == TurnType.SIZE_ON_PRODUCT
+                || turnType == TurnType.BODY_UPDATE)) {
+            session.setAttribute(SESSION_FOCUS_PRODUCT, focusProductId);
+        }
     }
 
     private String inferShopCategory(String lower) {

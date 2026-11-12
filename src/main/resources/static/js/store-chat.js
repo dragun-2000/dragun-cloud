@@ -182,6 +182,8 @@
     });
   }
 
+  var contextProductIds = [];
+
   function send(text) {
     var message = (text || '').trim();
     if (!message) return;
@@ -205,7 +207,8 @@
         message: message,
         height: bodyProfile.height,
         weight: bodyProfile.weight,
-        conversationHistory: history.slice(-12)
+        conversationHistory: history.slice(-12),
+        contextProductIds: contextProductIds
       })
     }).then(function (res) { return res.json(); })
       .then(function (data) {
@@ -215,6 +218,7 @@
         history.push({ role: 'assistant', content: reply });
         if (data.height) bodyProfile.height = data.height;
         if (data.weight) bodyProfile.weight = data.weight;
+        contextProductIds = (data.products || []).map(function (p) { return p.id; });
         if (data.similarSuggestion && data.products && data.products.length) {
           var hint = document.createElement('div');
           hint.className = 'db-chat-similar-hint';

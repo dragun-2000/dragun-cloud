@@ -12,4 +12,6 @@ public class StoreChatRequest {
     private Integer weight;
     private String gender;
     private List<Map<String, String>> conversationHistory;
+    /** Ids sản phẩm vừa gợi ý trên FE — đồng bộ ngữ cảnh hội thoại (BR-15). */
+    private List<Long> contextProductIds;
 }

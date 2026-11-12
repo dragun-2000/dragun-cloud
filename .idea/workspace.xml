@@ -4,57 +4,20 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a5e999e8-a3db-4f03-91f7-fa5e14c40d35" name="Changes" comment="update final price">
-      <change afterPath="$PROJECT_DIR$/docs/README.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/CODE_REVIEW_REPORT.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/PANCAKE_POS_443_ANALYSIS.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/README.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/comparison-old-new.html" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/comparison-old-new.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/new.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/archive/old.json" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/business/DOC-BRD-01-business-rules.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/business/DOC-UC-01-core-use-cases.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/dev/DOC-DEV-01-coding-standards.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/dev/DOC-DEV-02-vietqr-detail-design.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/integrations/DOC-ICD-01-vietqr-callback.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/integrations/DOC-ICD-02-pancake-pos-overview.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/system/DOC-ADD-01-architecture-overview.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/system/DOC-DM-01-domain-model.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/testing/DOC-ATP-01-acceptance-scenarios.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/thesis/DOC-SYS-01-bao-cao-do-an-chatbot-ai.docx" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/thesis/DOC-SYS-01-bao-cao-do-an-chatbot-ai.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/thesis/md_to_docx.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/uat/DOC-UAT-01-system-overview.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/uat/DOC-UAT-02-scope-and-criteria.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/uat/DOC-UAT-03-function-catalog.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/uat/DOC-UAT-04-user-guide.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/uat/DOC-UAT-05-acceptance-checklist.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/docs/uat/DOC-UAT-06-acceptance-minutes-template.md" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/controller/StoreChatController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/dto/storechat/StoreChatProductCard.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/dto/storechat/StoreChatRequest.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/dto/storechat/StoreChatResponse.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/dto/storechat/StoreChatVariationDto.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/service/StoreChatService.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/service/impl/StoreChatServiceImpl.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/static/css/store-chat.css" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/static/js/store-chat.js" afterDir="false" />
+    <list default="true" id="a5e999e8-a3db-4f03-91f7-fa5e14c40d35" name="Changes" comment="update docx">
+      <change afterPath="$PROJECT_DIR$/docs/Nhom1_bao_cao_chinh_sua.docx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/docs/detai-design-final.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/docs/detai-design-final.v23.bak.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/docs/thesis/refactor_ai_centric_v24.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/CODE_REVIEW_REPORT.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/PROJECT_DOCUMENTATION.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/PANCAKE_POS_443_ANALYSIS.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/coding_rule.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/comparison-old-new.html" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/comparison-old-new.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/detail-design-vietqr-payment.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/new.json" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/old.json" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/vietqr-partner-callback-api.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/service/impl/SizeAdviceServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/service/impl/SizeAdviceServiceImpl.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/resources/application-production.properties" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/resources/application-production.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/resources/templates/header.html" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/resources/templates/header.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/resources/templates/product-detail.html" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/resources/templates/product-detail.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docker-compose.yml" beforeDir="false" afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/thesis/DOC-SYS-01-bao-cao-do-an-chatbot-ai.docx" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/thesis/DOC-SYS-01-bao-cao-do-an-chatbot-ai.md" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/thesis/md_to_docx.py" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/dto/storechat/StoreChatRequest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/dto/storechat/StoreChatRequest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/service/impl/StoreChatServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/vn/co/cake/ai/service/impl/StoreChatServiceImpl.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/resources/application.properties" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/resources/application.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/resources/static/js/store-chat.js" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/resources/static/js/store-chat.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -95,32 +58,33 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;ASKED_ADD_EXTERNAL_FILES&quot;: &quot;true&quot;,
-    &quot;Application.Application.executor&quot;: &quot;Debug&quot;,
-    &quot;Maven.cake [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Maven.cake [install].executor&quot;: &quot;Run&quot;,
-    &quot;RequestMappingsPanelOrder0&quot;: &quot;0&quot;,
-    &quot;RequestMappingsPanelOrder1&quot;: &quot;1&quot;,
-    &quot;RequestMappingsPanelWidth0&quot;: &quot;75&quot;,
-    &quot;RequestMappingsPanelWidth1&quot;: &quot;75&quot;,
-    &quot;RunOnceActivity.OpenProjectViewOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
-    &quot;WebServerToolWindowFactoryState&quot;: &quot;false&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;dev/chatbot&quot;,
-    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;D:/project-common/dragun-cloud&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;project.structure.last.edited&quot;: &quot;Modules&quot;,
-    &quot;project.structure.proportion&quot;: &quot;0.0&quot;,
-    &quot;project.structure.side.proportion&quot;: &quot;0.2&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;promo.profiler&quot;,
-    &quot;spring.configuration.checksum&quot;: &quot;a1b8585122e1ad60623d6a74d3eb3b6a&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ASKED_ADD_EXTERNAL_FILES": "true",
+    "Application.Application.executor": "Debug",
+    "Maven.cake [clean].executor": "Run",
+    "Maven.cake [install].executor": "Run",
+    "RequestMappingsPanelOrder0": "0",
+    "RequestMappingsPanelOrder1": "1",
+    "RequestMappingsPanelWidth0": "75",
+    "RequestMappingsPanelWidth1": "75",
+    "RunOnceActivity.OpenProjectViewOnStart": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
+    "WebServerToolWindowFactoryState": "false",
+    "git-widget-placeholder": "dev/chatbot",
+    "kotlin-language-version-configured": "true",
+    "last_opened_file_path": "D:/project-common/dragun-cloud",
+    "nodejs_package_manager_path": "npm",
+    "project.structure.last.edited": "Modules",
+    "project.structure.proportion": "0.0",
+    "project.structure.side.proportion": "0.2",
+    "settings.editor.selected.configurable": "promo.profiler",
+    "spring.configuration.checksum": "a1b8585122e1ad60623d6a74d3eb3b6a"
   }
-}</component>
+}]]></component>
   <component name="ReactorSettings">
     <option name="notificationShown" value="true" />
   </component>
@@ -223,7 +187,15 @@
       <option name="project" value="LOCAL" />
       <updated>1781059898852</updated>
     </task>
-    <option name="localTasksCounter" value="6" />
+    <task id="LOCAL-00006" summary="update docx">
+      <option name="closed" value="true" />
+      <created>1791542123503</created>
+      <option name="number" value="00006" />
+      <option name="presentableId" value="LOCAL-00006" />
+      <option name="project" value="LOCAL" />
+      <updated>1791542123504</updated>
+    </task>
+    <option name="localTasksCounter" value="7" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -247,7 +219,8 @@
     <MESSAGE value="Integration VietQR to debase app" />
     <MESSAGE value="fix bug calculate discount pancake order" />
     <MESSAGE value="fix bug order VietQR" />
-    <option name="LAST_COMMIT_MESSAGE" value="fix bug order VietQR" />
+    <MESSAGE value="update docx" />
+    <option name="LAST_COMMIT_MESSAGE" value="update docx" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
