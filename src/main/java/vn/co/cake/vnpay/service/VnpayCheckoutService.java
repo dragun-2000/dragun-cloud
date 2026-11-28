@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import lombok.extern.slf4j.Slf4j;
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.dto.OrderItem;
 import vn.co.cake.entity.Order;
 import vn.co.cake.enums.OrderStatus;
@@ -73,13 +72,12 @@ public class VnpayCheckoutService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public VnpayCheckoutResponse startCheckout(Long accountId, CartForm cartForm, OrderDetailRequest request,
+    public VnpayCheckoutResponse startCheckout(Long accountId, List<OrderItem> cartItems, OrderDetailRequest request,
                                                String clientIp, HttpSession session) throws CommonServletException {
         if (!properties.isUsable() || !vnpaySettingsService.isFeatureEnabled()) {
             throw new CommonServletException("Thanh toán VNPAY hiện chưa khả dụng.");
         }
         vnpayPilotAccessService.assertCanUseVnpay(session, accountId);
-        List<OrderItem> cartItems = cartForm.getOrderItems();
         if (CollectionUtils.isEmpty(cartItems)) {
             throw new CommonServletException("Giỏ hàng trống");
         }

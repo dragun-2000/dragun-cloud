@@ -1,5 +1,6 @@
 package vn.co.cake.vnpay.api;
 
+import java.util.List;
 import java.util.Objects;
 
 import javax.servlet.http.HttpServletRequest;
@@ -18,11 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.extern.slf4j.Slf4j;
 import vn.co.cake.controller.BaseController;
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.exception.CommonServletException;
 import vn.co.cake.request.OrderDetailRequest;
 import vn.co.cake.response.CommonResponse;
 import vn.co.cake.security.user.UserLoginInfo;
+import vn.co.cake.dto.OrderItem;
+import vn.co.cake.service.CartOwner;
 import vn.co.cake.service.CartService;
 import vn.co.cake.utils.StringUtil;
 import vn.co.cake.vnpay.dto.VnpayCheckoutResponse;
@@ -51,14 +53,14 @@ public class VnpayCheckoutController extends BaseController {
         if (Objects.isNull(loginInfo)) {
             return errorResponse(HttpStatus.FORBIDDEN, "Vui lòng đăng nhập trước khi đặt hàng");
         }
-        CartForm cartForm = resolveCartForm(session, loginInfo);
-        if (CollectionUtils.isEmpty(cartForm.getOrderItems())) {
+        List<OrderItem> cartItems = cartService.getItems(CartOwner.ofAccount(loginInfo.getId()));
+        if (CollectionUtils.isEmpty(cartItems)) {
             return errorResponse(HttpStatus.BAD_REQUEST,
                     "Giỏ hàng trống. Vui lòng thêm sản phẩm trước khi thanh toán.");
         }
         try {
             VnpayCheckoutResponse response = vnpayCheckoutService.startCheckout(
-                    loginInfo.getId(), cartForm, request, resolveClientIp(httpRequest), session);
+                    loginInfo.getId(), cartItems, request, resolveClientIp(httpRequest), session);
             return ResponseEntity.ok(response);
         } catch (CommonServletException ex) {
             log.warn("VNPAY create rejected accountId={}: {}", loginInfo.getId(), ex.getMessage());
@@ -81,19 +83,6 @@ public class VnpayCheckoutController extends BaseController {
         } catch (CommonServletException ex) {
             return errorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
         }
-    }
-
-    private CartForm resolveCartForm(HttpSession session, UserLoginInfo loginInfo) {
-        Object sessionAttr = session.getAttribute("cartForm");
-        CartForm cartForm = sessionAttr instanceof CartForm ? (CartForm) sessionAttr : new CartForm();
-        if (CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            CartForm fromDb = cartService.findFirstByAccountId(loginInfo.getId());
-            if (fromDb != null && !CollectionUtils.isEmpty(fromDb.getOrderItems())) {
-                cartForm.setOrderItems(fromDb.getOrderItems());
-                session.setAttribute("cartForm", cartForm);
-            }
-        }
-        return cartForm;
     }
 
     /** X-Forwarded-For có thể là "client, proxy1, proxy2" — VNPAY cần IP khách (7–45 ký tự). */

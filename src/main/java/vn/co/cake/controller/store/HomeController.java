@@ -11,15 +11,11 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.SessionAttributes;
 import vn.co.cake.common.RequestPathConst;
 import vn.co.cake.common.ScreenPathConst;
 import vn.co.cake.controller.BaseController;
-import vn.co.cake.dto.CartForm;
-import vn.co.cake.dto.OrderItem;
 import vn.co.cake.entity.Account;
 import vn.co.cake.entity.Product;
 import vn.co.cake.entity.Variation;
@@ -33,9 +29,7 @@ import vn.co.cake.repository.VoucherRepository;
 import vn.co.cake.request.ProductSearchRequest;
 import vn.co.cake.security.user.UserLoginInfo;
 import vn.co.cake.service.AccountService;
-import vn.co.cake.service.CartService;
 import vn.co.cake.service.ProductService;
-import vn.co.cake.utils.FunctionUtil;
 import vn.co.cake.utils.PageUtil;
 import vn.co.cake.response.ProductResponse;
 
@@ -48,39 +42,29 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @Controller
-@SessionAttributes("cartForm")
 public class HomeController extends BaseController {
 	
 	private final ProductService productService;
-	private final CartService cartService;
     private final AccountService accountService;
     private final VariationRepository variationRepository;
     private final VoucherRepository voucherRepository;
 
 	public HomeController(ProductService productService,
-                          CartService cartService,
                           AccountService accountService,
                           VariationRepository variationRepository, VoucherRepository voucherRepository) {
 		this.productService = productService;
-        this.cartService = cartService;
         this.accountService = accountService;
         this.variationRepository = variationRepository;
         this.voucherRepository = voucherRepository;
     }
 
-    @ModelAttribute("cartForm")
-    public CartForm createCart() {
-        return new CartForm();
-    }
 	
 	@GetMapping(RequestPathConst.HOME)
     public String listProducts(ProductSearchRequest searchForm,
-                               @ModelAttribute("cartForm") CartForm cartForm,
 							   @PageableDefault(
                                             size = 8,
                                             sort = {SORT_DEFAULT},
@@ -90,13 +74,7 @@ public class HomeController extends BaseController {
                                HttpServletResponse response) throws CommonServletException {
 							   
         UserLoginInfo loginInfo = getLoginInfo(session);
-        boolean isLogin = false;
-        if (loginInfo != null) {
-            cartForm = this.getCartFormDefault(loginInfo, cartForm);
-            isLogin = true;
-        }
-        model.addAttribute("isLogin", isLogin);
-        FunctionUtil.updateCartQuantity(model, cartForm);
+        model.addAttribute("isLogin", loginInfo != null);
         
         setCurrentSearchRequestAndPageableSession(session, searchForm, pageable);
         PageUtil pageUtil = getPageSize(session);
@@ -151,17 +129,10 @@ public class HomeController extends BaseController {
                                             sort = {SORT_DEFAULT},
                                             direction = Sort.Direction.DESC
                                           ) Pageable pageable,
-                                @ModelAttribute("cartForm") CartForm cartForm,    
 							    Model model, HttpSession session) throws CommonServletException {
         
         UserLoginInfo loginInfo = getLoginInfo(session);
-        boolean isLogin = false;
-        if (loginInfo != null) {
-            cartForm = this.getCartFormDefault(loginInfo, cartForm);
-            isLogin = true;
-        }
-        model.addAttribute("isLogin", isLogin);
-        FunctionUtil.updateCartQuantity(model, cartForm);
+        model.addAttribute("isLogin", loginInfo != null);
         
         ProductSearchRequest searchForm = new ProductSearchRequest();
         searchForm.setCategory(category);
@@ -194,16 +165,9 @@ public class HomeController extends BaseController {
                                                     sort = {SORT_DEFAULT},
                                                     direction = Sort.Direction.DESC
                                             ) Pageable pageable,
-                                            @ModelAttribute("cartForm") CartForm cartForm,    
-                                            Model model, HttpSession session) throws CommonServletException {
+                                                        Model model, HttpSession session) throws CommonServletException {
         UserLoginInfo loginInfo = getLoginInfo(session);
-        boolean isLogin = false;
-        if (loginInfo != null) {
-            cartForm = this.getCartFormDefault(loginInfo, cartForm);
-            isLogin = true;
-        }
-        model.addAttribute("isLogin", isLogin);
-        FunctionUtil.updateCartQuantity(model, cartForm);
+        model.addAttribute("isLogin", loginInfo != null);
 
         ProductSearchRequest searchForm = new ProductSearchRequest();
         searchForm.setName(name);
@@ -229,16 +193,9 @@ public class HomeController extends BaseController {
     }
 	
 	@GetMapping("/products")
-	public String productDetail(@PathParam("id") Long id, Model model, @ModelAttribute("cartForm") CartForm cartForm,
-	                            HttpSession session) throws CommonServletException, JsonProcessingException {
+	public String productDetail(@PathParam("id") Long id, Model model, HttpSession session) throws CommonServletException, JsonProcessingException {
         UserLoginInfo loginInfo = getLoginInfo(session);
-        boolean isLogin = false;
-        if (loginInfo != null) {
-            cartForm = this.getCartFormDefault(loginInfo, cartForm);
-            isLogin = true;
-        }
-        model.addAttribute("isLogin", isLogin);
-        FunctionUtil.updateCartQuantity(model, cartForm);
+        model.addAttribute("isLogin", loginInfo != null);
 
         Product product = productService.detail(id);
 
@@ -267,7 +224,6 @@ public class HomeController extends BaseController {
         
         ProductResponse response = new ProductResponse(product);
         model.addAttribute("product", response);
-		model.addAttribute("cart", cartForm);
 
         String descriptions = "";
         if (StringUtils.isNotBlank(response.getDescription())) {
@@ -300,13 +256,7 @@ public class HomeController extends BaseController {
         model.addAttribute("userHeight", userHeight);
         model.addAttribute("userWeight", userWeight);
 
-        List<OrderItem> orderItems = new ArrayList<>();
-        if (!CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            orderItems.addAll(cartForm.getOrderItems());
-        }
         ObjectMapper objectMapper = new ObjectMapper();
-        String orderItemsJson = objectMapper.writeValueAsString(orderItems);
-        model.addAttribute("orderItems", orderItemsJson);
 
         model.addAttribute("productLinkeds", this.getLinkedProducts(product));
 
@@ -357,62 +307,6 @@ public class HomeController extends BaseController {
         return conditionMaps;
     }
 
-    private void persistGuestCartToDatabase(UserLoginInfo userLoginInfo, CartForm cartForm) {
-        if (userLoginInfo == null || cartForm == null || CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            return;
-        }
-        try {
-            String variationId = cartForm.getOrderItems().stream()
-                    .map(OrderItem::getVariationId)
-                    .filter(Objects::nonNull)
-                    .findFirst()
-                    .orElse(null);
-            cartService.create(cartForm, userLoginInfo.getId(), variationId);
-        } catch (CommonServletException e) {
-            // Giữ session cart; cart-detail sẽ thử persist lại
-        }
-    }
-
-    private CartForm getCartFormDefault(UserLoginInfo userLoginInfo, CartForm cartForm) throws CommonServletException {
-        Account account = accountService.getAccount(userLoginInfo.getId());
-        CartForm cartFormFromDb = cartService.findFirstByAccountId(userLoginInfo.getId());
-
-        if (Objects.isNull(cartForm)) {
-            cartForm = new CartForm();
-        }
-
-        if (CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            if (cartFormFromDb != null && !CollectionUtils.isEmpty(cartFormFromDb.getOrderItems())) {
-                cartForm.setOrderItems(cartFormFromDb.getOrderItems());
-            } else {
-                cartForm.setOrderItems(new ArrayList<>());
-            }
-        } else if (account.isFirstLogin()) {
-            account.setFirstLogin(false);
-            accountService.save(account);
-            List<OrderItem> existsOrderItems = cartFormFromDb != null && cartFormFromDb.getOrderItems() != null
-                    ? new ArrayList<>(cartFormFromDb.getOrderItems())
-                    : new ArrayList<>();
-            List<OrderItem> orderItems = cartForm.getOrderItems();
-            List<OrderItem> orderItemsDeleted = new ArrayList<>();
-            for (OrderItem orderItem : orderItems) {
-                for (OrderItem existsOrderItem : existsOrderItems) {
-                    if (Objects.equals(orderItem.getVariationId(), existsOrderItem.getVariationId())) {
-                        orderItemsDeleted.add(existsOrderItem);
-                    }
-                }
-            }
-            existsOrderItems.removeAll(orderItemsDeleted);
-            existsOrderItems.addAll(orderItems);
-            cartForm.setOrderItems(existsOrderItems);
-            persistGuestCartToDatabase(userLoginInfo, cartForm);
-            return cartForm;
-        } else if (cartFormFromDb == null || CollectionUtils.isEmpty(cartFormFromDb.getOrderItems())) {
-            persistGuestCartToDatabase(userLoginInfo, cartForm);
-        }
-        return cartForm;
-    }
-    
     private List<ProductResponse> getLinkedProducts(Product product) {
         List<Product> productLinkeds = new ArrayList<>();
         List<String> productCodes = new ArrayList<>();

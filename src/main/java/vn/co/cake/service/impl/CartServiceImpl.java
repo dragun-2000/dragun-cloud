@@ -1,10 +1,9 @@
 package vn.co.cake.service.impl;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.dto.OrderItem;
 import vn.co.cake.entity.Account;
 import vn.co.cake.entity.Cart;
@@ -17,202 +16,250 @@ import vn.co.cake.repository.CartItemRepository;
 import vn.co.cake.repository.CartRepository;
 import vn.co.cake.repository.ProductRepository;
 import vn.co.cake.repository.VariationRepository;
+import vn.co.cake.service.CartOwner;
 import vn.co.cake.service.CartService;
 import vn.co.cake.utils.OrderPricingUtil;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
 @Transactional(readOnly = true)
 public class CartServiceImpl implements CartService {
+
+    static final int MAX_QUANTITY = 30;
+
+    private static final String MSG_PRODUCT_INVALID = "Sản phẩm không còn tồn tại hoặc đã ngừng bán";
+
     private final CartRepository cartRepository;
-    private final AccountRepository accountRepository;
     private final CartItemRepository cartItemRepository;
+    private final AccountRepository accountRepository;
     private final ProductRepository productRepository;
     private final VariationRepository variationRepository;
 
     public CartServiceImpl(CartRepository cartRepository,
-                           AccountRepository accountRepository,
                            CartItemRepository cartItemRepository,
-                           ProductRepository productRepository, 
+                           AccountRepository accountRepository,
+                           ProductRepository productRepository,
                            VariationRepository variationRepository) {
         this.cartRepository = cartRepository;
-        this.accountRepository = accountRepository;
         this.cartItemRepository = cartItemRepository;
+        this.accountRepository = accountRepository;
         this.productRepository = productRepository;
         this.variationRepository = variationRepository;
     }
 
     @Override
-    public CartForm findFirstByAccountId(Long accountId) {
-        CartForm cartForm = new CartForm();
-        List<OrderItem> orderItems = new ArrayList<>();
-        Cart cart = cartRepository.findFirstCartByAccountId(accountId);
-        if (Objects.nonNull(cart) && !CollectionUtils.isEmpty(cart.getCartItems())) {
-            cart.getCartItems().forEach(cartItem -> {
-                Product product = productRepository.findFirstByProductPancakeIdAndDeletedIsFalse(cartItem.getVariation().getPancakeProductId());
-                OrderItem orderItem = this.toOrderItem(cartItem, product);
-                orderItems.add(orderItem);
-            });
+    public List<OrderItem> getItems(CartOwner owner) {
+        Cart cart = findCart(owner);
+        if (cart == null) {
+            return Collections.emptyList();
         }
-        cartForm.setOrderItems(orderItems);
+        return toOrderItems(cartItemRepository.findAllWithVariation(cart.getCartId()));
+    }
 
-        return cartForm;
+    @Override
+    public int countItems(CartOwner owner) {
+        long total = owner.isAccount()
+                ? cartItemRepository.sumQuantityByAccount(owner.getAccountId())
+                : cartItemRepository.sumQuantityByGuest(owner.getGuestToken());
+        return (int) Math.min(total, Integer.MAX_VALUE);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void create(CartForm cartForm, Long accountId, String variationId) throws CommonServletException {
-        Account account = accountRepository.findFirstByIdAndDeletedIsFalse(accountId);
-        if (Objects.isNull(account)) return;
+    public void addItem(CartOwner owner, String variationId, int quantity) throws CommonServletException {
+        if (quantity < 1) {
+            throw new CommonServletException("Số lượng không hợp lệ");
+        }
+        Variation variation = requireSellableVariation(variationId);
+        Cart cart = lockOrCreateCart(owner);
+        CartItem line = cartItemRepository.findLine(cart.getCartId(), variation.getId());
+        int current = line != null ? line.getQuantity() : 0;
+        saveLine(cart, line, variation, current + quantity);
+    }
 
-        List<OrderItem> orderItems = cartForm.getOrderItems();
-        if (CollectionUtils.isEmpty(orderItems)) return;
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void setQuantity(CartOwner owner, String variationId, int quantity) throws CommonServletException {
+        if (quantity <= 0) {
+            removeItem(owner, variationId);
+            return;
+        }
+        Variation variation = requireSellableVariation(variationId);
+        Cart cart = lockOrCreateCart(owner);
+        saveLine(cart, cartItemRepository.findLine(cart.getCartId(), variation.getId()), variation, quantity);
+    }
 
-        Cart cart = cartRepository.findFirstCartByAccountId(accountId);
-        List<CartItem> newCartItems = new ArrayList<>();
-        if (Objects.isNull(cart)) {
-            cart = new Cart();
-            cart.setAccount(account);
-            cartRepository.save(cart);
-
-            for (OrderItem orderItem : orderItems) {
-                Variation variation = variationRepository.findFirstByVariationId(orderItem.getVariationId());
-                Product product = variation != null
-                        ? productRepository.findFirstByProductPancakeIdAndDeletedIsFalse(variation.getPancakeProductId())
-                        : null;
-
-                if (variation == null || product == null) {
-                    throw new CommonServletException("Không thể thêm sản phẩm vào giỏ hàng do thông tin sản phẩm không hợp lệ");
-                }
-
-                CartItem cartItem = new CartItem(orderItem, cart, variation, product);
-                newCartItems.add(cartItem);
-            }
-
-            if (!CollectionUtils.isEmpty(newCartItems)) {
-                cartItemRepository.saveAll(newCartItems);
-            }
-            cartRepository.save(cart);
-        } else {
-            Set<CartItem> cartItemDeletedList = new HashSet<>();
-            List<CartItem> cartItemExists = cart.getCartItems();
-            if (cartItemExists == null) {
-                cartItemExists = new ArrayList<>();
-                cart.setCartItems(cartItemExists);
-            }
-            Map<String, List<OrderItem>> orderItemMap = orderItems.stream().collect(Collectors.groupingBy(OrderItem::getVariationId));
-            for (Map.Entry<String, List<OrderItem>> entry : orderItemMap.entrySet()) {
-                String variationKey = entry.getKey();
-                if (variationKey == null) {
-                    throw new CommonServletException("Thiếu mã biến thể sản phẩm, không thể cập nhật giỏ hàng");
-                }
-                List<OrderItem> orderItemRequests = entry.getValue();
-                if (CollectionUtils.isEmpty(orderItemRequests)) {
-                    continue;
-                }
-
-                for (OrderItem orderItem : orderItemRequests) {
-                    for (CartItem cartItem : cartItemExists) {
-                        if (Objects.equals(orderItem.getVariationId(), cartItem.getVariation().getVariationId())) {
-                            cartItemDeletedList.add(cartItem);
-                        }
-                    }
-                    Variation variation = variationRepository.findFirstByVariationId(orderItem.getVariationId());
-                    Product product = variation != null
-                            ? productRepository.findFirstByProductPancakeIdAndDeletedIsFalse(variation.getPancakeProductId())
-                            : null;
-
-                    if (variation == null || product == null) {
-                        throw new CommonServletException("Không thể thêm sản phẩm vào giỏ hàng do thông tin sản phẩm không hợp lệ");
-                    }
-
-                    CartItem cartItemNew = new CartItem(orderItem, cart, variation, product);
-                    newCartItems.add(cartItemNew);
-                }
-            }
-
-            if (!CollectionUtils.isEmpty(cartItemDeletedList)) {
-                cartItemExists.removeAll(cartItemDeletedList);
-                // Only delete items that are persisted (have id > 0)
-                // Delete items one by one to handle cases where item might have been deleted by another request
-                List<CartItem> itemsToDelete = new ArrayList<>();
-                for (CartItem item : cartItemDeletedList) {
-                    if (item.getId() > 0) {
-                        itemsToDelete.add(item);
-                    }
-                }
-                
-                if (!CollectionUtils.isEmpty(itemsToDelete)) {
-                    // Delete items individually to handle optimistic locking failures gracefully
-                    for (CartItem item : itemsToDelete) {
-                        try {
-                            // Check if item still exists before deleting
-                            if (cartItemRepository.existsById(item.getId())) {
-                                cartItemRepository.delete(item);
-                            }
-                        } catch (Exception e) {
-                            // Log but don't fail if item was already deleted
-                            log.warn("Failed to delete cart item with id {}: {}", item.getId(), e.getMessage());
-                        }
-                    }
-                }
-            }
-
-            cartItemExists.addAll(newCartItems);
-            if (!CollectionUtils.isEmpty(cartItemExists)) {
-                cartItemRepository.saveAll(cartItemExists);
-            }
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void removeItem(CartOwner owner, String variationId) throws CommonServletException {
+        Variation variation = variationRepository.findFirstByVariationId(variationId);
+        if (variation == null) {
+            return;
+        }
+        cartRepository.lockOwner(owner.lockKey());
+        Cart cart = findCart(owner);
+        if (cart == null) {
+            return;
+        }
+        CartItem line = cartItemRepository.findLine(cart.getCartId(), variation.getId());
+        if (line != null) {
+            cartItemRepository.delete(line);
+            touch(cart);
         }
     }
 
     @Override
-    @Transactional
-    public void deletedCartByAccount(Long accountId) {
-        Cart cart = cartRepository.findFirstCartByAccountId(accountId);
-        if (Objects.isNull(cart)) return;
-        List<CartItem> cartItems = cartItemRepository.findAllByCart(cart);
-        if (cartItems.isEmpty()) return;
-        cartItemRepository.deleteAll(cartItems);
-        cartRepository.delete(cart);
+    @Transactional(rollbackFor = Exception.class)
+    public void clearCart(Long accountId) {
+        CartOwner owner = CartOwner.ofAccount(accountId);
+        cartRepository.lockOwner(owner.lockKey());
+        Cart cart = findCart(owner);
+        if (cart != null) {
+            cartItemRepository.deleteAllByCartId(cart.getCartId());
+        }
     }
 
-    public OrderItem toOrderItem(CartItem cartItem, Product product) {
-        OrderItem orderItem = new OrderItem();
-        orderItem.setVariationId(cartItem.getVariation().getVariationId());
-        orderItem.setName(cartItem.getVariation().getName());
-        orderItem.setQuantity(cartItem.getQuantity());
-        orderItem.setPrice(OrderPricingUtil.resolveSellingUnitPrice(product, cartItem.getVariation()));
-        // Guard against null product (e.g., product deleted or not found)
-        String image = null;
-        if (product != null) {
-            image = product.getImage();
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void mergeGuestIntoAccount(String guestToken, Long accountId) throws CommonServletException {
+        if (StringUtils.isBlank(guestToken) || accountId == null) {
+            return;
         }
-        if (image == null || image.isEmpty()) {
-            image = cartItem.getVariation().getImage();
+        CartOwner account = CartOwner.ofAccount(accountId);
+        CartOwner guest = CartOwner.ofGuest(guestToken);
+        // Thứ tự khóa cố định (tài khoản trước, khách sau) để không deadlock.
+        cartRepository.lockOwner(account.lockKey());
+        cartRepository.lockOwner(guest.lockKey());
+
+        Cart guestCart = cartRepository.findFirstByGuestToken(guestToken);
+        if (guestCart == null) {
+            return;
         }
-        orderItem.setImage(image);
-        // Normalize option from variation fields: color[/type]/size when available
-        Variation v = cartItem.getVariation();
-        String color = v.getColor();
-        String size = v.getSize();
-        String type = v.getType();
-        List<String> parts = new ArrayList<>();
-        if (color != null && !color.trim().isEmpty()) parts.add(color.trim());
-        if (type != null && !type.trim().isEmpty()) parts.add(type.trim());
-        if (size != null && !size.trim().isEmpty()) parts.add(size.trim());
-        if (!parts.isEmpty()) {
-            orderItem.setOption(String.join("/", parts));
+        Cart accountCart = lockOrCreateCart(account);
+        for (CartItem guestLine : cartItemRepository.findAllWithVariation(guestCart.getCartId())) {
+            CartItem accountLine = cartItemRepository.findLine(accountCart.getCartId(), guestLine.getVariation().getId());
+            if (accountLine != null) {
+                accountLine.setQuantity(clamp(accountLine.getQuantity() + guestLine.getQuantity()));
+                cartItemRepository.save(accountLine);
+                cartItemRepository.delete(guestLine);
+            } else {
+                guestLine.setCart(accountCart);
+                cartItemRepository.save(guestLine);
+            }
+        }
+        cartItemRepository.flush();
+        cartRepository.delete(guestCart);
+        touch(accountCart);
+        log.info("Merged guest cart into accountId={}", accountId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int purgeStaleGuestCarts(int days) {
+        Date before = new Date(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days));
+        cartRepository.deleteItemsOfStaleGuestCarts(before);
+        return cartRepository.deleteStaleGuestCarts(before);
+    }
+
+    private Cart findCart(CartOwner owner) {
+        return owner.isAccount()
+                ? cartRepository.findFirstByAccountIdOrderByCartIdAsc(owner.getAccountId())
+                : cartRepository.findFirstByGuestToken(owner.getGuestToken());
+    }
+
+    /** Khóa theo chủ giỏ rồi tìm hoặc tạo giỏ: hai request song song không thể tạo hai giỏ. */
+    private Cart lockOrCreateCart(CartOwner owner) throws CommonServletException {
+        cartRepository.lockOwner(owner.lockKey());
+        Cart cart = findCart(owner);
+        if (cart != null) {
+            return cart;
+        }
+        cart = new Cart();
+        if (owner.isAccount()) {
+            Account account = accountRepository.findFirstByIdAndDeletedIsFalse(owner.getAccountId());
+            if (account == null) {
+                throw new CommonServletException("Tài khoản không tồn tại");
+            }
+            cart.setAccount(account);
         } else {
-            orderItem.setOption(cartItem.getOption());
+            cart.setGuestToken(owner.getGuestToken());
         }
-        return orderItem;
+        return cartRepository.save(cart);
+    }
+
+    private void saveLine(Cart cart, CartItem line, Variation variation, int quantity) {
+        if (line == null) {
+            line = new CartItem();
+            line.setCart(cart);
+            line.setVariation(variation);
+        }
+        line.setQuantity(clamp(quantity));
+        cartItemRepository.save(line);
+        touch(cart);
+    }
+
+    /** Cập nhật mốc hoạt động của giỏ (dùng để dọn giỏ khách quá hạn). */
+    private void touch(Cart cart) {
+        cart.setUpdated(new Date());
+        cartRepository.save(cart);
+    }
+
+    private Variation requireSellableVariation(String variationId) throws CommonServletException {
+        Variation variation = StringUtils.isBlank(variationId) ? null : variationRepository.findFirstByVariationId(variationId);
+        if (variation == null || variation.isDeleted()
+                || productRepository.findFirstByProductPancakeIdAndDeletedIsFalse(variation.getPancakeProductId()) == null) {
+            throw new CommonServletException(MSG_PRODUCT_INVALID);
+        }
+        return variation;
+    }
+
+    private static int clamp(int quantity) {
+        return Math.max(1, Math.min(quantity, MAX_QUANTITY));
+    }
+
+    /** Dựng dòng hiển thị/đặt hàng từ dữ liệu hiện tại; bỏ dòng có sản phẩm/variation đã xóa. */
+    private List<OrderItem> toOrderItems(List<CartItem> lines) {
+        Map<String, Product> productCache = new HashMap<>();
+        List<OrderItem> result = new ArrayList<>();
+        for (CartItem line : lines) {
+            Variation variation = line.getVariation();
+            if (variation.isDeleted()) {
+                continue;
+            }
+            Product product = productCache.computeIfAbsent(variation.getPancakeProductId(),
+                    productRepository::findFirstByProductPancakeIdAndDeletedIsFalse);
+            if (product == null) {
+                continue;
+            }
+            OrderItem item = new OrderItem();
+            item.setId(product.getId());
+            item.setVariationId(variation.getVariationId());
+            item.setName(variation.getName());
+            item.setQuantity(line.getQuantity());
+            item.setPrice(OrderPricingUtil.resolveSellingUnitPrice(product, variation));
+            item.setImage(StringUtils.isNotEmpty(product.getImage()) ? product.getImage() : variation.getImage());
+            item.setOption(buildOption(variation));
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** Nhãn lựa chọn thống nhất: màu[/kiểu]/size. */
+    private static String buildOption(Variation variation) {
+        List<String> parts = new ArrayList<>();
+        for (String part : new String[]{variation.getColor(), variation.getType(), variation.getSize()}) {
+            if (StringUtils.isNotBlank(part)) {
+                parts.add(part.trim());
+            }
+        }
+        return String.join("/", parts);
     }
 }

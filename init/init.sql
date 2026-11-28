@@ -49,10 +49,14 @@ CREATE TABLE IF NOT EXISTS carts
     creator    varchar(100),
     updated    timestamp,
     updater    varchar(100),
-    account_id bigint not null
+    account_id bigint
         constraint fktbh18csnlmy9mre0klfe4m941
-            references account
+            references account,
+    guest_token varchar(64)
 );
+
+create unique index if not exists ux_carts_account on carts (account_id) where account_id is not null;
+create unique index if not exists ux_carts_guest_token on carts (guest_token) where guest_token is not null;
 
 alter table carts
     owner to dragun;
@@ -338,7 +342,7 @@ CREATE TABLE IF NOT EXISTS cart_items
     updated      timestamp,
     updater      varchar(100),
     quantity     integer          not null,
-    total_price  double precision not null,
+    total_price  double precision,
     cart_id      bigint           not null
         constraint fkpcttvuq4mxppo8sxggjtn5i2c
             references carts,
@@ -351,6 +355,8 @@ CREATE TABLE IF NOT EXISTS cart_items
 
 alter table cart_items
     owner to dragun;
+
+create unique index if not exists ux_cart_items_cart_variation on cart_items (cart_id, variation_id);
 
 CREATE TABLE IF NOT EXISTS order_items
 (

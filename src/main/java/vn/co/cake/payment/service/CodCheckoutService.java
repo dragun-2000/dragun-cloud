@@ -2,7 +2,6 @@ package vn.co.cake.payment.service;
 
 
 
-import java.util.ArrayList;
 
 import java.util.Calendar;
 
@@ -16,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 
-import vn.co.cake.dto.CartForm;
 
 import vn.co.cake.dto.OrderItem;
 
@@ -95,11 +93,10 @@ public class CodCheckoutService {
 
     @Transactional(rollbackFor = Exception.class)
 
-    public PaymentCheckoutResponse placeOrder(Long accountId, CartForm cartForm, OrderDetailRequest request)
+    public PaymentCheckoutResponse placeOrder(Long accountId, List<OrderItem> cartItems, OrderDetailRequest request)
 
             throws CommonServletException {
 
-        List<OrderItem> cartItems = cartForm.getOrderItems();
 
         PaymentCheckoutFlowLog.step("-", 1, "COD: bắt đầu đặt hàng — accountId=%s, cartItems=%s",
 
@@ -127,7 +124,7 @@ public class CodCheckoutService {
 
 
 
-        clearCart(accountId, cartForm);
+        cartService.clearCart(accountId);
 
         PaymentCheckoutFlowLog.step(traceId, 3, "COD: đã xóa giỏ hàng — accountId=%s", accountId);
 
@@ -159,16 +156,4 @@ public class CodCheckoutService {
 
     }
 
-
-
-    private void clearCart(Long accountId, CartForm cartForm) {
-
-        cartService.deletedCartByAccount(accountId);
-
-        cartForm.setOrderItems(new ArrayList<>());
-
-    }
-
 }
-
-

@@ -164,7 +164,7 @@ public class VietQrWebhookService {
                     "Thanh toán ghi nhận — txn=%s, reservation=CONFIRMED (kho đã giữ từ lúc submit), checkout_pending=PAID",
                     payload.getTransactionId());
 
-            cartService.deletedCartByAccount(pending.getAccountId());
+            cartService.clearCart(pending.getAccountId());
             PaymentCheckoutFlowLog.step(orderId, 8, "Đã xóa giỏ hàng — accountId=%s", pending.getAccountId());
 
             pancakeSyncScheduler.scheduleSyncAfterCommit(order.getId(), order.getCode());
@@ -218,7 +218,7 @@ public class VietQrWebhookService {
         orderRepository.save(order);
         pending.setStatus(PaymentConstants.CHECKOUT_STATUS_PAID_ISSUE);
         checkoutPendingRepository.save(pending);
-        cartService.deletedCartByAccount(pending.getAccountId());
+        cartService.clearCart(pending.getAccountId());
 
         paymentTransactionLogService.logSuccess(PaymentConstants.METHOD_VIETQR,
                 PaymentConstants.EVENT_VIETQR_WEBHOOK_SYNC, pending.getVietqrOrderId(),

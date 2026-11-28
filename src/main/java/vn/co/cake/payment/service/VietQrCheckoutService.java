@@ -13,7 +13,6 @@ import org.springframework.util.CollectionUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.dto.OrderItem;
 import vn.co.cake.exception.CommonServletException;
 import vn.co.cake.payment.PaymentConstants;
@@ -69,12 +68,11 @@ public class VietQrCheckoutService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public PaymentCheckoutResponse startCheckout(Long accountId, CartForm cartForm, OrderDetailRequest request)
+    public PaymentCheckoutResponse startCheckout(Long accountId, List<OrderItem> cartItems, OrderDetailRequest request)
             throws Exception {
         if (!vietQrProperties.isEnabled()) {
             throw new CommonServletException("VietQR payment is not enabled");
         }
-        List<OrderItem> cartItems = cartForm.getOrderItems();
         if (CollectionUtils.isEmpty(cartItems)) {
             throw new CommonServletException("Giỏ hàng trống");
         }

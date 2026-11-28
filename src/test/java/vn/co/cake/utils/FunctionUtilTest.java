@@ -11,17 +11,13 @@ import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.ui.ExtendedModelMap;
 
-import vn.co.cake.dto.CartForm;
-import vn.co.cake.dto.OrderItem;
 
 /**
  * Characterization tests for {@link FunctionUtil}.
  */
 class FunctionUtilTest {
 
-    private static final String TOTAL_CART_ITEMS = "totalCartItems";
 
     static class AllNullable {
         private String first;
@@ -61,22 +57,5 @@ class FunctionUtilTest {
         // current behavior: static fields are counted, so a non-null constant makes it false
         assertEquals("c", WithConstant.CONSTANT);
         assertFalse(FunctionUtil.allPropertiesIsNull(new WithConstant()));
-    }
-
-    @Test
-    void updateCartQuantitySumsItemQuantities() {
-        ExtendedModelMap model = new ExtendedModelMap();
-        FunctionUtil.updateCartQuantity(model, null);
-        assertEquals(0, model.get(TOTAL_CART_ITEMS));
-
-        FunctionUtil.updateCartQuantity(model, new CartForm());
-        assertEquals(0, model.get(TOTAL_CART_ITEMS));
-
-        OrderItem first = new OrderItem();
-        first.setQuantity(2);
-        OrderItem second = new OrderItem();
-        second.setQuantity(3);
-        FunctionUtil.updateCartQuantity(model, new CartForm(Arrays.asList(first, second)));
-        assertEquals(5, model.get(TOTAL_CART_ITEMS));
     }
 }

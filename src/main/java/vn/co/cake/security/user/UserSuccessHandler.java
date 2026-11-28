@@ -4,12 +4,15 @@ import vn.co.cake.common.BaseConst;
 import vn.co.cake.common.RequestPathConst;
 import vn.co.cake.enums.Authorities;
 import vn.co.cake.security.service.ContextService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import vn.co.cake.controller.store.CartOwnerResolver;
 import vn.co.cake.service.AccountService;
+import vn.co.cake.service.CartService;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -19,6 +22,7 @@ import java.util.Objects;
 /**
  * SuccessHandler
  */
+@Slf4j
 @Component
 public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 
@@ -30,10 +34,12 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 
     private final ContextService contextService;
     private final AccountService accountService;
+    private final CartService cartService;
 
-    public UserSuccessHandler(ContextService contextService, AccountService accountService) {
+    public UserSuccessHandler(ContextService contextService, AccountService accountService, CartService cartService) {
         this.contextService = contextService;
         this.accountService = accountService;
+        this.cartService = cartService;
     }
 
     @Override
@@ -61,6 +67,7 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
             response.sendRedirect(baseUrl + RequestPathConst.SA001_LOGIN);
         } else {
             contextService.storeSecurityContext(request);
+            mergeGuestCart(request, response, userLoginInfo.getId());
 
             String url = baseUrl + resolvePostLoginPath(request);
 
@@ -71,6 +78,20 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
         }
     }
     
+    /** Gộp giỏ khách (cookie) vào giỏ tài khoản; lỗi gộp không được chặn đăng nhập. */
+    private void mergeGuestCart(HttpServletRequest request, HttpServletResponse response, Long accountId) {
+        String guestToken = CartOwnerResolver.readGuestToken(request);
+        if (guestToken == null) {
+            return;
+        }
+        try {
+            cartService.mergeGuestIntoAccount(guestToken, accountId);
+            CartOwnerResolver.expireGuestCookie(request, response);
+        } catch (Exception ex) {
+            log.error("Cannot merge guest cart into accountId={}", accountId, ex);
+        }
+    }
+
     /** Chỉ cho phép quay lại các trang cửa hàng đã whitelist; mặc định về trang chủ. */
     private String resolvePostLoginPath(HttpServletRequest request) {
         Object target = request.getSession().getAttribute(BaseConst.POST_LOGIN_REDIRECT);

@@ -66,7 +66,7 @@ public class VnpayPaymentResultService {
         markConfirmed(vnpay, source);
         createPaymentIfAbsent(order, vnpay);
         order.setPrepaid(vnpay.getAmount());
-        cartService.deletedCartByAccount(vnpay.getAccountId());
+        cartService.clearCart(vnpay.getAccountId());
 
         String issue = null;
         try {

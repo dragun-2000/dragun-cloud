@@ -1,5 +1,6 @@
 package vn.co.cake.payment.api;
 
+import java.util.List;
 import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.extern.slf4j.Slf4j;
 import vn.co.cake.controller.BaseController;
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.exception.CommonServletException;
 import vn.co.cake.payment.PaymentConstants;
 import vn.co.cake.payment.config.VietQrProperties;
@@ -28,6 +28,8 @@ import vn.co.cake.payment.support.PaymentOrderTotalCalculator;
 import vn.co.cake.request.OrderDetailRequest;
 import vn.co.cake.response.CommonResponse;
 import vn.co.cake.security.user.UserLoginInfo;
+import vn.co.cake.dto.OrderItem;
+import vn.co.cake.service.CartOwner;
 import vn.co.cake.service.CartService;
 
 import javax.servlet.http.HttpSession;
@@ -66,29 +68,29 @@ public class PaymentCheckoutController extends BaseController {
             return errorResponse(HttpStatus.FORBIDDEN, "Vui lòng đăng nhập trước khi đặt hàng");
         }
 
-        CartForm cartForm = resolveCartForm(session, loginInfo);
-        if (CollectionUtils.isEmpty(cartForm.getOrderItems())) {
+        List<OrderItem> cartItems = cartService.getItems(CartOwner.ofAccount(loginInfo.getId()));
+        if (CollectionUtils.isEmpty(cartItems)) {
             log.warn("Payment create rejected: empty cart, accountId={}", loginInfo.getId());
             return errorResponse(HttpStatus.BAD_REQUEST, "Giỏ hàng trống. Vui lòng thêm sản phẩm trước khi thanh toán.");
         }
 
         String paymentMethod = resolvePaymentMethod(request.getPaymentMethod());
         log.info("Payment create start: accountId={}, method={}, cartItems={}",
-                loginInfo.getId(), paymentMethod, cartForm.getOrderItems().size());
+                loginInfo.getId(), paymentMethod, cartItems.size());
 
         try {
             if (PaymentConstants.METHOD_COD.equals(paymentMethod)) {
-                assertCodAllowed(cartForm, request);
+                assertCodAllowed(cartItems, request);
                 PaymentCheckoutFlowLog.step("-", 1,
                         "API POST /api/payment/create — COD, accountId=%s", loginInfo.getId());
-                PaymentCheckoutResponse response = codCheckoutService.placeOrder(loginInfo.getId(), cartForm, request);
+                PaymentCheckoutResponse response = codCheckoutService.placeOrder(loginInfo.getId(), cartItems, request);
                 return ResponseEntity.ok(response);
             }
             if (PaymentConstants.METHOD_VIETQR.equals(paymentMethod)) {
                 vietQrPilotAccessService.assertCanUseVietQr(session, loginInfo.getId());
                 PaymentCheckoutFlowLog.step("-", 1,
                         "API POST /api/payment/create — VietQR, accountId=%s", loginInfo.getId());
-                PaymentCheckoutResponse response = vietQrCheckoutService.startCheckout(loginInfo.getId(), cartForm, request);
+                PaymentCheckoutResponse response = vietQrCheckoutService.startCheckout(loginInfo.getId(), cartItems, request);
                 return ResponseEntity.ok(response);
             }
             return errorResponse(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không được hỗ trợ: " + paymentMethod);
@@ -145,19 +147,6 @@ public class PaymentCheckoutController extends BaseController {
     //     }
     // }
 
-    private CartForm resolveCartForm(HttpSession session, UserLoginInfo loginInfo) {
-        Object sessionAttr = session.getAttribute("cartForm");
-        CartForm cartForm = sessionAttr instanceof CartForm ? (CartForm) sessionAttr : new CartForm();
-        if (CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            CartForm fromDb = cartService.findFirstByAccountId(loginInfo.getId());
-            if (fromDb != null && !CollectionUtils.isEmpty(fromDb.getOrderItems())) {
-                cartForm.setOrderItems(fromDb.getOrderItems());
-                session.setAttribute("cartForm", cartForm);
-            }
-        }
-        return cartForm;
-    }
-
     private static String resolvePaymentMethod(String paymentMethod) {
         if (PaymentConstants.METHOD_TRANSFER_LEGACY.equals(paymentMethod)) {
             return PaymentConstants.METHOD_VIETQR;
@@ -165,10 +154,10 @@ public class PaymentCheckoutController extends BaseController {
         return paymentMethod;
     }
 
-    private void assertCodAllowed(CartForm cartForm, OrderDetailRequest request) throws CommonServletException {
+    private void assertCodAllowed(List<OrderItem> cartItems, OrderDetailRequest request) throws CommonServletException {
         long grandTotal = paymentOrderTotalCalculator.calculateGrandTotalVnd(
-                cartForm.getOrderItems(), request.getVoucher());
-        if (!paymentOrderTotalCalculator.isCodAllowed(cartForm.getOrderItems(), request.getVoucher())) {
+                cartItems, request.getVoucher());
+        if (!paymentOrderTotalCalculator.isCodAllowed(cartItems, request.getVoucher())) {
             log.warn("COD rejected: grandTotal={} > max={}", grandTotal, PaymentConstants.COD_MAX_ORDER_TOTAL_VND);
             throw new CommonServletException(
                     "Đơn hàng trên 1.500.000 VND chỉ được thanh toán qua VietQR. Vui lòng chọn phương thức VietQR.");

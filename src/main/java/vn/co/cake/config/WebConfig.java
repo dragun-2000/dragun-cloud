@@ -2,6 +2,7 @@ package vn.co.cake.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vn.co.cake.controller.store.CartBadgeInterceptor;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -17,6 +18,12 @@ import java.util.Locale;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
+
+    private final CartBadgeInterceptor cartBadgeInterceptor;
+
+    public WebConfig(CartBadgeInterceptor cartBadgeInterceptor) {
+        this.cartBadgeInterceptor = cartBadgeInterceptor;
+    }
 
     @Bean
     public LocaleResolver localeResolver() {
@@ -35,6 +42,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(localeChangeInterceptor());
+        registry.addInterceptor(cartBadgeInterceptor).excludePathPatterns("/api/**", "/AM/**");
         // Trang/API theo từng người dùng: cấm Cloudflare/trình duyệt cache (giỏ hàng, thanh toán, trạng thái đơn).
         registry.addInterceptor(new HandlerInterceptor() {
             @Override
@@ -43,7 +51,7 @@ public class WebConfig implements WebMvcConfigurer {
                 response.setHeader("Pragma", "no-cache");
                 return true;
             }
-        }).addPathPatterns("/cart-detail", "/cart/**", "/add-to-cart", "/update-to-cart",
+        }).addPathPatterns("/cart-detail", "/api/cart/**",
                 "/payment-detail", "/payment/**", "/api/payment/**", "/api/vnpay/**",
                 "/order-history", "/vnpay/**", "/SA/**");
     }

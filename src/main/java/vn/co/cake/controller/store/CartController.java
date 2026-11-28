@@ -7,18 +7,13 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.SessionAttributes;
 import vn.co.cake.common.BaseConst;
 import vn.co.cake.common.DateConst;
 import vn.co.cake.common.RequestPathConst;
 import vn.co.cake.controller.BaseController;
 import vn.co.cake.controller.external.dto.OrderPancakeResponse;
 import vn.co.cake.controller.external.dto.ShippingAddress;
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.dto.OrderItem;
 import vn.co.cake.entity.Account;
 import vn.co.cake.entity.Order;
@@ -32,166 +27,91 @@ import vn.co.cake.payment.service.VietQrPilotAccessService;
 import vn.co.cake.payment.support.PaymentOrderTotalCalculator;
 import vn.co.cake.repository.OrderRepository;
 import vn.co.cake.repository.ProvinceRepository;
-import vn.co.cake.repository.VariationRepository;
-import vn.co.cake.entity.Variation;
 import vn.co.cake.repository.VoucherRepository;
 import vn.co.cake.request.OrderDetailRequest;
 import vn.co.cake.security.user.UserLoginInfo;
 import vn.co.cake.service.AccountService;
+import vn.co.cake.service.CartOwner;
 import vn.co.cake.service.CartService;
 import vn.co.cake.service.OrderService;
 import vn.co.cake.service.external.PancakeOrderStatus;
 import vn.co.cake.service.external.PancakePosService;
 import vn.co.cake.utils.BigDecimalUtil;
 import vn.co.cake.utils.DateUtil;
-import vn.co.cake.utils.FunctionUtil;
 import vn.co.cake.vnpay.VnpayConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
+import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Controller
-@SessionAttributes("cartForm") 
 public class CartController extends BaseController {
     private final CartService cartService;
     private final AccountService accountService;
     private final ProvinceRepository provinceRepository;
     private final VoucherRepository voucherRepository;
     private final OrderService orderService;
-    private final VariationRepository variationRepository;
     private final OrderRepository orderRepository;
     private final VietQrProperties vietQrProperties;
     private final VietQrPilotAccessService vietQrPilotAccessService;
     private final PaymentOrderTotalCalculator paymentOrderTotalCalculator;
     private final PancakePosService pancakePosService;
+    private final CartOwnerResolver cartOwnerResolver;
 
     public CartController(CartService cartService,
                           AccountService accountService,
                           ProvinceRepository provinceRepository,
                           VoucherRepository voucherRepository,
                           OrderService orderService,
-                          VariationRepository variationRepository,
                           OrderRepository orderRepository,
                           VietQrProperties vietQrProperties,
                           VietQrPilotAccessService vietQrPilotAccessService,
                           PaymentOrderTotalCalculator paymentOrderTotalCalculator,
-                          PancakePosService pancakePosService) {
+                          PancakePosService pancakePosService,
+                          CartOwnerResolver cartOwnerResolver) {
         this.cartService = cartService;
         this.accountService = accountService;
         this.provinceRepository = provinceRepository;
         this.voucherRepository = voucherRepository;
         this.orderService = orderService;
-        this.variationRepository = variationRepository;
         this.orderRepository = orderRepository;
         this.vietQrProperties = vietQrProperties;
         this.vietQrPilotAccessService = vietQrPilotAccessService;
         this.paymentOrderTotalCalculator = paymentOrderTotalCalculator;
         this.pancakePosService = pancakePosService;
+        this.cartOwnerResolver = cartOwnerResolver;
     }
 
-    @ModelAttribute("cartForm")
-    public CartForm createCart() {
-        return new CartForm();
-    }
-
-    @GetMapping("/cart-detail") 
-    public String cartDetail(Model model, @ModelAttribute("cartForm") CartForm cartForm, HttpSession session) throws JsonProcessingException, CommonServletException {
+    @GetMapping("/cart-detail")
+    public String cartDetail(Model model, HttpServletRequest request, HttpSession session)
+            throws JsonProcessingException, CommonServletException {
         UserLoginInfo loginInfo = getLoginInfo(session);
         if (loginInfo != null) {
-            Account account = accountService.getAccount(loginInfo.getId());
-            model.addAttribute("account", account);
+            model.addAttribute("account", accountService.getAccount(loginInfo.getId()));
         }
-        boolean isLogin = loginInfo != null;
-        model.addAttribute("isLogin", isLogin);
-        
-        if (loginInfo != null) {
-            syncCartFormWithDatabase(loginInfo, cartForm, true);
-        }
+        model.addAttribute("isLogin", loginInfo != null);
 
-        List<OrderItem> orderItems = new ArrayList<>();
-        if (Objects.nonNull(cartForm) && !CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            orderItems = cartForm.getOrderItems();
-            // Normalize option string to color[/type]/size based on variation data
-            for (OrderItem item : orderItems) {
-                try {
-                    Variation v = variationRepository.findFirstByVariationId(item.getVariationId());
-                    if (v != null) {
-                        String color = v.getColor();
-                        String type = v.getType();
-                        String size = v.getSize();
-                        List<String> parts = new ArrayList<>();
-                        if (color != null && !color.trim().isEmpty()) parts.add(color.trim());
-                        if (type != null && !type.trim().isEmpty()) parts.add(type.trim());
-                        if (size != null && !size.trim().isEmpty()) parts.add(size.trim());
-                        if (!parts.isEmpty()) {
-                            item.setOption(String.join("/", parts));
-                        }
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-        }
+        List<OrderItem> orderItems = cartOwnerResolver.find(request)
+                .map(cartService::getItems)
+                .orElseGet(Collections::emptyList);
 
-        model.addAttribute("totalPrice", this.getTotalPrice(orderItems, 0));
-        model.addAttribute("totalPriceDisplay", BigDecimalUtil.formatMoney(this.getTotalPrice(orderItems, 0)));
+        String totalPrice = this.getTotalPrice(orderItems, 0);
+        model.addAttribute("totalPrice", totalPrice);
+        model.addAttribute("totalPriceDisplay", BigDecimalUtil.formatMoney(totalPrice));
 
-        // Check if there are any active provinces
         List<Province> activeProvinces = provinceRepository.findAllByDeletedFalseOrderByNameAsc();
-        boolean hasActiveProvinces = !CollectionUtils.isEmpty(activeProvinces);
-        model.addAttribute("hasActiveProvinces", hasActiveProvinces);
+        model.addAttribute("hasActiveProvinces", !CollectionUtils.isEmpty(activeProvinces));
 
-        FunctionUtil.updateCartQuantity(model, cartForm);
-        ObjectMapper objectMapper = new ObjectMapper();
-        String orderItemsJson = objectMapper.writeValueAsString(orderItems);
-        model.addAttribute("orderItems", orderItemsJson);
+        model.addAttribute("orderItems", new ObjectMapper().writeValueAsString(orderItems));
         return "cart-detail";
-    }
-    
-    @PostMapping("/add-to-cart")
-    public ResponseEntity<Void> addToCart(@ModelAttribute("cartForm") CartForm cartForm, HttpSession session,
-                                          @RequestBody List<OrderItem> newOrderItems) throws CommonServletException {
-        UserLoginInfo loginInfo = getLoginInfo(session);
-        this.updateCartGuest(cartForm, newOrderItems);
-        String variationId = newOrderItems.stream().map(OrderItem::getVariationId).findFirst().orElse(null);
-        if (loginInfo != null) {
-            cartService.create(cartForm, loginInfo.getId(), variationId);
-        }
-        return ResponseEntity.ok().build();
-    }
-    
-    @PostMapping("/update-to-cart")
-    public ResponseEntity<Void> updateToCart(@ModelAttribute("cartForm") CartForm cartForm,
-                                             @RequestBody List<OrderItem> newOrderItems) {
-        cartForm.setOrderItems(newOrderItems);
-        return ResponseEntity.ok().build();
-    }
-
-    /**
-     * Đồng bộ session {@code cartForm} với DB sau khi thanh toán (giỏ đã xóa trên server).
-     */
-    @PostMapping("/cart/sync-session")
-    public ResponseEntity<java.util.Map<String, Integer>> syncCartSession(
-            @ModelAttribute("cartForm") CartForm cartForm, HttpSession session) {
-        UserLoginInfo loginInfo = getLoginInfo(session);
-        if (loginInfo != null) {
-            syncCartFormWithDatabase(loginInfo, cartForm, false);
-        } else if (cartForm != null) {
-            cartForm.setOrderItems(new ArrayList<>());
-        }
-        int totalQuantity = 0;
-        if (cartForm != null && !CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            totalQuantity = cartForm.getOrderItems().stream().mapToInt(OrderItem::getQuantity).sum();
-        }
-        java.util.Map<String, Integer> body = new java.util.HashMap<>();
-        body.put("totalCartItems", totalQuantity);
-        return ResponseEntity.ok(body);
     }
 
     @GetMapping("/payment/voucher")
@@ -212,7 +132,7 @@ public class CartController extends BaseController {
     }
 
     @GetMapping("/payment-detail")
-    public String paymentDetail(Model model, @ModelAttribute("cartForm") CartForm cartForm, HttpSession session) throws CommonServletException {
+    public String paymentDetail(Model model, HttpSession session) throws CommonServletException {
         UserLoginInfo loginInfo = getLoginInfo(session);
         if (loginInfo == null) {
             // Chưa đăng nhập: nhớ trang đích, đăng nhập xong quay lại thanh toán (không về trang chủ).
@@ -223,28 +143,19 @@ public class CartController extends BaseController {
         model.addAttribute("account", account);
         model.addAttribute("isLogin", true);
 
-        if (Objects.isNull(cartForm) || CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            CartForm cartFormFromDb = cartService.findFirstByAccountId(loginInfo.getId());
-            if (cartFormFromDb != null) {
-                cartForm.setOrderItems(cartFormFromDb.getOrderItems());
-            } else {
-                cartForm.setOrderItems(new ArrayList<>());
-            }
-            model.addAttribute("account", account);
+        List<OrderItem> orderItems = cartService.getItems(CartOwner.ofAccount(loginInfo.getId()));
+        if (orderItems.isEmpty()) {
+            return "redirect:/cart-detail";
         }
-        
+
         model.addAttribute("orderDetail", this.init(account));
         
         List<Province> provinces = provinceRepository.findAllByDeletedFalseOrderByNameAsc();
         model.addAttribute("provinces", provinces);
 
-        List<OrderItem> orderItems = new ArrayList<>();
-        if (Objects.nonNull(cartForm) && !CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            orderItems = cartForm.getOrderItems();
-        }
         String totalPrice = this.getTotalPrice(orderItems, 0);
         model.addAttribute("totalPrice", totalPrice);
-        model.addAttribute("totalPriceDisplay", BigDecimalUtil.formatMoney(this.getTotalPrice(orderItems, 0)));
+        model.addAttribute("totalPriceDisplay", BigDecimalUtil.formatMoney(totalPrice));
 
         Voucher shippingFee = voucherRepository.findFirstByCodeAndDeletedIsFalse("SHIPPING_FEE");
         int shippingFeeDefault = 0;
@@ -264,13 +175,11 @@ public class CartController extends BaseController {
         VietQrAccessStatusResponse vietQrAccess = vietQrPilotAccessService.buildAccessStatus(session, loginInfo.getId());
         model.addAttribute("vietQrAccess", vietQrAccess);
         model.addAttribute("vietQrEnabled", vietQrProperties.isEnabled());
-        FunctionUtil.updateCartQuantity(model, cartForm);
         return "payment-detail";
     }
     
     @GetMapping("/order-history")
     public String orderDetail(Model model,
-                              @ModelAttribute("cartForm") CartForm cartForm,
                               HttpSession session,
                               @RequestParam(required = false) String vietqrPending) {
         try {
@@ -278,7 +187,6 @@ public class CartController extends BaseController {
             if (Objects.isNull(loginInfo)) {
                 return "login";
             }
-            syncCartFormWithDatabase(loginInfo, cartForm, false);
             Account account = accountService.getAccount(loginInfo.getId());
             if (account == null) {
                 return "login";
@@ -292,7 +200,6 @@ public class CartController extends BaseController {
                 applyVietQrPendingModel(model, vietqrPending);
                 model.addAttribute("account", account);
                 model.addAttribute("isLogin", true);
-                FunctionUtil.updateCartQuantity(model, cartForm);
                 return "order-status";
             }
             
@@ -321,7 +228,6 @@ public class CartController extends BaseController {
             applyVietQrPendingModel(model, vietqrPending);
             model.addAttribute("account", account);
             model.addAttribute("isLogin", true);
-            FunctionUtil.updateCartQuantity(model, cartForm);
 
         } catch (Exception e) {
             log.error("Error loading order history: {}", e.getMessage(), e);
@@ -495,68 +401,6 @@ public class CartController extends BaseController {
         request.setDistrict(account.getDistrict());
         request.setWard(account.getWard());
         return request;
-    }
-    
-    /**
-     * Đồng bộ session {@code cartForm} với DB.
-     *
-     * @param persistSessionWhenDbEmpty {@code true} khi mở giỏ: giữ giỏ khách (session) và ghi DB nếu DB trống.
-     *                                  {@code false} sau thanh toán / sync-session: DB là nguồn, xóa session nếu DB trống.
-     */
-    private void syncCartFormWithDatabase(UserLoginInfo loginInfo, CartForm cartForm, boolean persistSessionWhenDbEmpty) {
-        if (loginInfo == null || cartForm == null) {
-            return;
-        }
-        CartForm fromDb = cartService.findFirstByAccountId(loginInfo.getId());
-        if (fromDb != null && !CollectionUtils.isEmpty(fromDb.getOrderItems())) {
-            cartForm.setOrderItems(new ArrayList<>(fromDb.getOrderItems()));
-            return;
-        }
-        if (persistSessionWhenDbEmpty && !CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            persistSessionCartToDatabase(loginInfo, cartForm);
-            return;
-        }
-        cartForm.setOrderItems(new ArrayList<>());
-    }
-
-    private void persistSessionCartToDatabase(UserLoginInfo loginInfo, CartForm cartForm) {
-        if (loginInfo == null || cartForm == null || CollectionUtils.isEmpty(cartForm.getOrderItems())) {
-            return;
-        }
-        try {
-            String variationId = cartForm.getOrderItems().stream()
-                    .map(OrderItem::getVariationId)
-                    .filter(Objects::nonNull)
-                    .findFirst()
-                    .orElse(null);
-            cartService.create(cartForm, loginInfo.getId(), variationId);
-        } catch (CommonServletException e) {
-            log.warn("Could not persist session cart for account {}: {}", loginInfo.getId(), e.getMessage());
-        }
-    }
-
-    private void updateCartGuest(CartForm cartForm, List<OrderItem> newOrderItems) {
-        if (CollectionUtils.isEmpty(newOrderItems)) return;
-        if (cartForm == null) {
-            cartForm = new CartForm();
-        }
-
-        List<OrderItem> orderItems = cartForm.getOrderItems();
-        if (CollectionUtils.isEmpty(orderItems)) {
-            cartForm.setOrderItems(newOrderItems);
-        } else {
-            String variationId = newOrderItems.stream().map(OrderItem::getVariationId).findFirst().orElse(null);
-            
-            List<OrderItem> orderItemDeletes = new ArrayList<>();
-            orderItems.forEach(orderItem -> {
-                if (Objects.equals(orderItem.getVariationId(), variationId)) {
-                    orderItemDeletes.add(orderItem);
-                }
-            });
-            
-            orderItems.removeAll(orderItemDeletes);
-            orderItems.addAll(newOrderItems);
-        }
     }
     
     private String getTotalPrice(List<OrderItem> orderItems, long feeShipping) {

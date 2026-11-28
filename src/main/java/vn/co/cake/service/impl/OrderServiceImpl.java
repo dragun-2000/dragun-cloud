@@ -184,8 +184,7 @@ public class OrderServiceImpl implements OrderService {
             long reserved = inventoryReservationRepository.sumActiveQuantityExcludingOrder(
                     variation.getId(), 0L, now);
             if (remain - reserved < cartItemRequest.getQuantity()) {
-                newOrderItems.remove(cartItemRequest);
-                throw new CommonServletException(String.format("Sản phẩm [%s] đã bán hết! Chúng tôi sẽ xóa khỏi giỏ hàng của bạn", variation.getName()));
+                throw new CommonServletException(String.format("Sản phẩm [%s] đã bán hết! Vui lòng xóa khỏi giỏ hàng và thử lại", variation.getName()));
             }
 
             Product product = productRepository.findFirstByProductPancakeId(variation.getPancakeProductId());

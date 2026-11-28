@@ -4,18 +4,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.SessionAttributes;
 import vn.co.cake.common.BaseConst;
 import vn.co.cake.common.MessageConst;
 import vn.co.cake.common.RequestPathConst;
 import vn.co.cake.common.ScreenPathConst;
 import vn.co.cake.controller.BaseController;
-import vn.co.cake.dto.CartForm;
 import vn.co.cake.entity.Account;
 import vn.co.cake.entity.Province;
 import vn.co.cake.exception.CommonServletException;
@@ -32,7 +29,6 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
-import vn.co.cake.utils.FunctionUtil;
 
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
@@ -43,7 +39,6 @@ import java.util.Objects;
 
 @Controller
 @Slf4j
-@SessionAttributes("cartForm") 
 public class SA001Controller extends BaseController {
 
     private final AccountService accountService;
@@ -59,11 +54,6 @@ public class SA001Controller extends BaseController {
         this.provinceRepository = provinceRepository;
         this.smsService = smsService;
         this.otpVerificationService = otpVerificationService;
-    }
-
-    @ModelAttribute("cartForm")
-    public CartForm createCartForm() {
-        return new CartForm();
     }
 
     /**
@@ -99,8 +89,6 @@ public class SA001Controller extends BaseController {
             if (Objects.nonNull(auth) && !(auth instanceof AnonymousAuthenticationToken)) {
                 Account loggedInUser = accountService.findAccountForMember(auth.getName());
                 if (Objects.nonNull(loggedInUser)) {
-                    loggedInUser.setFirstLogin(true);
-                    accountService.save(loggedInUser);
                     return BaseConst.REDIRECT + RequestPathConst.HOME;
                 }
             }
@@ -112,16 +100,15 @@ public class SA001Controller extends BaseController {
     }
 
     @GetMapping(RequestPathConst.SA001_01_REGISTER_VIEW)
-    public String registerPage(Model model, @ModelAttribute("cartForm") CartForm cartForm) {
+    public String registerPage(Model model) {
         List<Province> provinces = provinceRepository.findAllByDeletedFalseOrderByNameAsc();
         model.addAttribute("provinces", provinces);
         model.addAttribute("account", new Account());
-        FunctionUtil.updateCartQuantity(model, cartForm);
         return ScreenPathConst.SA001_01_SCREEN;
     }
     
     @GetMapping(RequestPathConst.SA001_PROFILE)
-    public String profile(Model model, HttpSession session, @ModelAttribute("cartForm") CartForm cartForm) throws CommonServletException {
+    public String profile(Model model, HttpSession session) throws CommonServletException {
         UserLoginInfo loginInfo = getLoginInfo(session);
         Account account = new Account();
         if (loginInfo != null) {
@@ -130,7 +117,6 @@ public class SA001Controller extends BaseController {
         List<Province> provinces = provinceRepository.findAllByDeletedFalseOrderByNameAsc();
         model.addAttribute("provinces", provinces);
         model.addAttribute("account", account);
-        FunctionUtil.updateCartQuantity(model, cartForm);
         return ScreenPathConst.SA001_PROFILE_SCREEN;
     }
 
