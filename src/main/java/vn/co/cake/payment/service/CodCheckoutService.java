@@ -93,7 +93,7 @@ public class CodCheckoutService {
 
 
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
 
     public PaymentCheckoutResponse placeOrder(Long accountId, CartForm cartForm, OrderDetailRequest request)
 

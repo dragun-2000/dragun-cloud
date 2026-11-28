@@ -48,7 +48,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional
+@Transactional(rollbackFor = Exception.class)
 public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final AccountRepository accountRepository;
@@ -171,6 +171,39 @@ public class OrderServiceImpl implements OrderService {
     private Order persistNewOrder(Long accountId, List<vn.co.cake.dto.OrderItem> newOrderItems, OrderDetailRequest request,
                                   Order order, Account account, List<vn.co.cake.dto.OrderItem> itemOrders,
                                   Map<String, Variation> variationMap) throws CommonServletException {
+        // 1) Kiểm tra hợp lệ + tồn kho TRƯỚC khi ghi bất kỳ dòng nào: lỗi nghiệp vụ không để lại đơn rỗng.
+        Date now = new Date();
+        List<OrderItem> orderItems = new ArrayList<>();
+        for (vn.co.cake.dto.OrderItem cartItemRequest : itemOrders) {
+            Variation variation = variationMap.get(cartItemRequest.getVariationId());
+            if (Objects.isNull(variation)) {
+                throw new CommonServletException("Sản phẩm order không tồn tại!");
+            }
+
+            long remain = variation.getRemainQuantity() != null ? variation.getRemainQuantity() : 0L;
+            long reserved = inventoryReservationRepository.sumActiveQuantityExcludingOrder(
+                    variation.getId(), 0L, now);
+            if (remain - reserved < cartItemRequest.getQuantity()) {
+                newOrderItems.remove(cartItemRequest);
+                throw new CommonServletException(String.format("Sản phẩm [%s] đã bán hết! Chúng tôi sẽ xóa khỏi giỏ hàng của bạn", variation.getName()));
+            }
+
+            Product product = productRepository.findFirstByProductPancakeId(variation.getPancakeProductId());
+            if (Objects.isNull(product)) {
+                throw new CommonServletException("Sản phẩm không tồn tại trong hệ thống!");
+            }
+
+            OrderItem orderItem = new OrderItem();
+            orderItem.setVariation(variation);
+            orderItem.setPrice(OrderPricingUtil.resolveListUnitPrice(product, variation));
+            orderItem.setFinalPrice(OrderPricingUtil.resolveSellingUnitPrice(product, variation));
+            orderItem.setDiscountPrice(OrderPricingUtil.resolveUnitDiscount(product, variation));
+            orderItem.setQuantity(cartItemRequest.getQuantity());
+            orderItem.setOption(cartItemRequest.getOption());
+            orderItems.add(orderItem);
+        }
+
+        // 2) Ghi đơn + items.
         long discountPrice = 0;
         Voucher shippingFeeVoucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(OrderConstants.VOUCHER_SHIPPING_FEE);
         int fee = 0;
@@ -182,7 +215,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPaymentMethod(request.getPaymentMethod());
         order.setStatus(OrderStatus.NEW.getValue());
         order.setShippingAddress(this.getAddressShipping(request));
-        order.setTotalAmount(calculateItemsSubtotal(itemOrders).subtract(BigDecimal.valueOf(discountPrice)));
+        order.setTotalAmount(totalPriceOrder.subtract(BigDecimal.valueOf(discountPrice)));
         order.setShippingFee(BigDecimal.valueOf(fee));
 
         order.setFullName(request.getFullName());
@@ -192,42 +225,12 @@ public class OrderServiceImpl implements OrderService {
         order.setVoucher(request.getVoucher());
         orderRepository.save(order);
 
-        List<OrderItem> orderItems = new ArrayList<>();
-        for (vn.co.cake.dto.OrderItem cartItemRequest : itemOrders) {
-            Variation variation = variationMap.get(cartItemRequest.getVariationId());
-            if (Objects.isNull(variation)) {
-                throw new CommonServletException("Sản phẩm order không tồn tại!");
-            }
-
-            long remain = variation.getRemainQuantity() != null ? variation.getRemainQuantity() : 0L;
-            long reserved = inventoryReservationRepository.sumActiveQuantityExcludingOrder(
-                    variation.getId(), 0L, new Date());
-            if (remain - reserved < cartItemRequest.getQuantity()) {
-                newOrderItems.remove(cartItemRequest);
-                throw new CommonServletException(String.format("Sản phẩm [%s] đã bán hết! Chúng tôi sẽ xóa khỏi gi hàng của bạn", variation.getName()));
-            }
-
-            Product product = productRepository.findFirstByProductPancakeId(variation.getPancakeProductId());
-            if (Objects.isNull(product)) {
-                throw new CommonServletException("Sản phẩm không tồn tại trong hệ thống!");
-            }
-
-            BigDecimal listPrice = OrderPricingUtil.resolveListUnitPrice(product, variation);
-            BigDecimal sellingPrice = OrderPricingUtil.resolveSellingUnitPrice(product, variation);
-            BigDecimal unitDiscount = OrderPricingUtil.resolveUnitDiscount(product, variation);
-            OrderItem orderItem = new OrderItem();
+        for (OrderItem orderItem : orderItems) {
             orderItem.setOrder(order);
-            orderItem.setVariation(variation);
-            orderItem.setPrice(listPrice);
-            orderItem.setFinalPrice(sellingPrice);
-            orderItem.setDiscountPrice(unitDiscount);
-            orderItem.setQuantity(cartItemRequest.getQuantity());
-            orderItem.setOption(cartItemRequest.getOption());
-            orderItems.add(orderItem);
         }
         orderItemRepository.saveAll(orderItems);
         order.setOrderItems(orderItems);
-        
+
         return order;
     }
 
@@ -293,6 +296,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private String getCodeMaxOrder() {
+        // Phải nằm trong transaction đang mở; khóa được giữ tới khi commit/rollback.
+        orderSequenceRepository.lockForCodeGeneration();
         int maxOrder = 1;
         String dateOrder = DateUtil.dateToString(DateUtil.now(), DateConst.YYMMDD);
         OrderSequence orderSequence = orderSequenceRepository.findFirstByDate(dateOrder);

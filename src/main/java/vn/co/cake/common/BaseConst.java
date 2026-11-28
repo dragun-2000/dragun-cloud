@@ -12,6 +12,8 @@ public class BaseConst {
     public static final String ADMIN_SESSION = "adminSession";
     public static final String USER_SESSION = "userSession";
     public static final String MANAGER_SESSION = "managerSession";
+    // Đường dẫn nội bộ quay lại sau khi đăng nhập (vd: /payment-detail)
+    public static final String POST_LOGIN_REDIRECT = "postLoginRedirect";
     // Redirect prefix
     public static final String REDIRECT = "redirect:";
     // Error

@@ -68,7 +68,7 @@ public class CartServiceImpl implements CartService {
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void create(CartForm cartForm, Long accountId, String variationId) throws CommonServletException {
         Account account = accountRepository.findFirstByIdAndDeletedIsFalse(accountId);
         if (Objects.isNull(account)) return;

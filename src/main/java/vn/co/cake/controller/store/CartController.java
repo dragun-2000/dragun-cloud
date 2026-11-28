@@ -12,7 +12,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.SessionAttributes;
+import vn.co.cake.common.BaseConst;
 import vn.co.cake.common.DateConst;
+import vn.co.cake.common.RequestPathConst;
 import vn.co.cake.controller.BaseController;
 import vn.co.cake.controller.external.dto.OrderPancakeResponse;
 import vn.co.cake.controller.external.dto.ShippingAddress;
@@ -213,7 +215,9 @@ public class CartController extends BaseController {
     public String paymentDetail(Model model, @ModelAttribute("cartForm") CartForm cartForm, HttpSession session) throws CommonServletException {
         UserLoginInfo loginInfo = getLoginInfo(session);
         if (loginInfo == null) {
-            return "login";
+            // Chưa đăng nhập: nhớ trang đích, đăng nhập xong quay lại thanh toán (không về trang chủ).
+            session.setAttribute(BaseConst.POST_LOGIN_REDIRECT, "/payment-detail");
+            return "redirect:" + RequestPathConst.SA001_LOGIN;
         }
         Account account = accountService.getAccount(loginInfo.getId());
         model.addAttribute("account", account);

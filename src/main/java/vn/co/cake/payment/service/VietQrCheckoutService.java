@@ -68,7 +68,7 @@ public class VietQrCheckoutService {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PaymentCheckoutResponse startCheckout(Long accountId, CartForm cartForm, OrderDetailRequest request)
             throws Exception {
         if (!vietQrProperties.isEnabled()) {

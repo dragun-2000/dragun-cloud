@@ -25,6 +25,9 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     @Value("${cake.base.url}")
     protected String baseUrl;
 
+    private static final java.util.Set<String> ALLOWED_POST_LOGIN_PATHS =
+            java.util.Collections.singleton("/payment-detail");
+
     private final ContextService contextService;
     private final AccountService accountService;
 
@@ -59,7 +62,7 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
         } else {
             contextService.storeSecurityContext(request);
 
-            String url = baseUrl + RequestPathConst.HOME;
+            String url = baseUrl + resolvePostLoginPath(request);
 
             accountService.updateLoginStatus(userLoginInfo.getId(), true);
 
@@ -68,6 +71,16 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
         }
     }
     
+    /** Chỉ cho phép quay lại các trang cửa hàng đã whitelist; mặc định về trang chủ. */
+    private String resolvePostLoginPath(HttpServletRequest request) {
+        Object target = request.getSession().getAttribute(BaseConst.POST_LOGIN_REDIRECT);
+        request.getSession().removeAttribute(BaseConst.POST_LOGIN_REDIRECT);
+        if (target instanceof String && ALLOWED_POST_LOGIN_PATHS.contains(target)) {
+            return (String) target;
+        }
+        return RequestPathConst.HOME;
+    }
+
     private boolean validate(String requestUrl, Authorities authorities) {
         if (Objects.isNull(requestUrl)) {
             return false;
