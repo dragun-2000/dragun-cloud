@@ -72,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     preparePriceBlocks();
     captureProductPrices();
     showVariationPrice(null, null, null);
+    resumePendingCartAdd();
     const colorButtons = document.querySelectorAll('.color-button');
     const sizeButtons = document.querySelectorAll('.size-button');
     const typeButtons = document.querySelectorAll('.type-button');
@@ -379,8 +380,10 @@ function preparePriceBlocks() {
             return;
         }
         const list = block.querySelector('.js-list-price');
+        const amount = block.querySelector('.price');
+        const ranged = amount && amount.textContent.indexOf(' - ') >= 0;
         const listHidden = list && list.style.display === 'none';
-        if (percent > 0 && !listHidden) {
+        if (percent > 0 && !listHidden && !ranged) {
             badge.textContent = '-' + percent + '%';
             badge.style.display = '';
         }
@@ -506,31 +509,42 @@ function trackAddToCart() {
     }
 }
 
-/** Gửi 1 sản phẩm lên giỏ server (cộng dồn); header cập nhật theo số lượng server trả về. */
-function submitToCart(color, size, type, requireSelections, goToCart) {
-    if (outStock === 'true') {
-        showOutStockPopup('fail');
-        return;
-    }
-    if (!requireSelections()) return;
+const PENDING_CART_KEY = 'pendingCartAdd';
 
-    const variation = findVariation(color, size, type);
-    if (!variation) {
-        showPopup('fail');
-        return;
-    }
+function isLoggedIn() {
+    const input = document.getElementById('is-login');
+    return input && input.value === 'true';
+}
+
+function redirectToLoginForCart(variationId, goToCart) {
+    sessionStorage.setItem(PENDING_CART_KEY, JSON.stringify({
+        variationId: variationId,
+        goToCart: !!goToCart
+    }));
+    const next = window.location.pathname + window.location.search;
+    window.location.href = '/SA/SA001/login?next=' + encodeURIComponent(next);
+}
+
+function postCartItem(variationId, goToCart) {
     fetch('/api/cart/items', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({variationId: variation.variationId, quantity: 1})
+        body: JSON.stringify({variationId: variationId, quantity: 1})
     })
     .then(response => {
+        if (response.status === 401) {
+            redirectToLoginForCart(variationId, goToCart);
+            return null;
+        }
         if (!response.ok) {
             throw new Error('add-to-cart failed: ' + response.status);
         }
         return response.json();
     })
     .then(cart => {
+        if (!cart) {
+            return;
+        }
         trackAddToCart();
         if (typeof updateHeaderBagCount === 'function') {
             updateHeaderBagCount(cart.totalQuantity);
@@ -545,6 +559,47 @@ function submitToCart(color, size, type, requireSelections, goToCart) {
         showPopup('fail');
         console.error('addToCart error', error);
     });
+}
+
+function resumePendingCartAdd() {
+    if (!isLoggedIn()) {
+        return;
+    }
+    const raw = sessionStorage.getItem(PENDING_CART_KEY);
+    if (!raw) {
+        return;
+    }
+    sessionStorage.removeItem(PENDING_CART_KEY);
+    let pending;
+    try {
+        pending = JSON.parse(raw);
+    } catch (error) {
+        return;
+    }
+    if (!pending || !pending.variationId) {
+        return;
+    }
+    postCartItem(pending.variationId, pending.goToCart);
+}
+
+/** Gửi 1 sản phẩm lên giỏ server (cộng dồn); header cập nhật theo số lượng server trả về. */
+function submitToCart(color, size, type, requireSelections, goToCart) {
+    if (outStock === 'true') {
+        showOutStockPopup('fail');
+        return;
+    }
+    if (!requireSelections()) return;
+
+    const variation = findVariation(color, size, type);
+    if (!variation) {
+        showPopup('fail');
+        return;
+    }
+    if (!isLoggedIn()) {
+        redirectToLoginForCart(variation.variationId, goToCart);
+        return;
+    }
+    postCartItem(variation.variationId, goToCart);
 }
 
 function addToCart() {

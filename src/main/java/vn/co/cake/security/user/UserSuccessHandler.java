@@ -29,8 +29,17 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     @Value("${cake.base.url}")
     protected String baseUrl;
 
-    private static final java.util.Set<String> ALLOWED_POST_LOGIN_PATHS =
-            java.util.Collections.singleton("/payment-detail");
+    /** Đường nội bộ được phép quay lại sau đăng nhập. Null nếu không hợp lệ. */
+    public static String allowedPostLoginPath(String path) {
+        if (path == null || !path.startsWith("/") || path.startsWith("//")
+                || path.contains("\\") || path.contains("\n") || path.contains("\r") || path.contains("://")) {
+            return null;
+        }
+        if ("/payment-detail".equals(path) || "/cart-detail".equals(path) || path.startsWith("/products")) {
+            return path;
+        }
+        return null;
+    }
 
     private final ContextService contextService;
     private final AccountService accountService;
@@ -96,7 +105,7 @@ public class UserSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     private String resolvePostLoginPath(HttpServletRequest request) {
         Object target = request.getSession().getAttribute(BaseConst.POST_LOGIN_REDIRECT);
         request.getSession().removeAttribute(BaseConst.POST_LOGIN_REDIRECT);
-        if (target instanceof String && ALLOWED_POST_LOGIN_PATHS.contains(target)) {
+        if (target instanceof String && allowedPostLoginPath((String) target) != null) {
             return (String) target;
         }
         return RequestPathConst.HOME;

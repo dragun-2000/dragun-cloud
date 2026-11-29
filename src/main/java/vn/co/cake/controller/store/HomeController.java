@@ -31,6 +31,7 @@ import vn.co.cake.security.user.UserLoginInfo;
 import vn.co.cake.service.AccountService;
 import vn.co.cake.service.ProductService;
 import vn.co.cake.utils.PageUtil;
+import vn.co.cake.utils.ProductPriceDisplay;
 import vn.co.cake.response.ProductResponse;
 
 import javax.servlet.http.HttpServletResponse;
@@ -38,6 +39,7 @@ import javax.servlet.http.HttpSession;
 import javax.websocket.server.PathParam;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -86,9 +88,11 @@ public class HomeController extends BaseController {
         model.addAttribute("currentSort", currentSort);
 
         Page<Product> products = productService.getAllByCondition(searchForm, pageUtil, false);
-        List<ProductResponse> responses = products.stream()
+        List<Product> productList = products.getContent();
+        List<ProductResponse> responses = productList.stream()
                                                 .map(ProductResponse::new)
                                                 .collect(Collectors.toList());
+        applyStorePriceRanges(productList, responses);
         model.addAttribute("products", responses);
 
         String categoryRoot = searchForm.getCategory();
@@ -96,9 +100,11 @@ public class HomeController extends BaseController {
         // The same customer sort orders both home sections.
         searchForm.setCategory(Categories.NEW_IN.getText());
         Page<Product> newInProductPage = productService.getAllByCondition(searchForm, pageUtil, false);
-        List<ProductResponse> newInProducts = newInProductPage.stream()
+        List<Product> newInList = newInProductPage.getContent();
+        List<ProductResponse> newInProducts = newInList.stream()
                                                 .map(ProductResponse::new)
                                                 .collect(Collectors.toList());
+        applyStorePriceRanges(newInList, newInProducts);
         model.addAttribute("newInProducts", newInProducts);
 
         searchForm.setCategory(categoryRoot);
@@ -143,7 +149,9 @@ public class HomeController extends BaseController {
         setCurrentSearchRequestAndPageableSession(session, searchForm, pageable);
         PageUtil pageUtil = getPageSize(session);
         Page<Product> products = productService.getAllByCondition(searchForm, pageUtil, false);
-        List<ProductResponse> responses = products.stream().map(ProductResponse::new).collect(Collectors.toList());
+        List<Product> productList = products.getContent();
+        List<ProductResponse> responses = productList.stream().map(ProductResponse::new).collect(Collectors.toList());
+        applyStorePriceRanges(productList, responses);
         setPaginationAttribute(pageUtil, products.getTotalElements(), "/products/group/" + category, model, settingCondition(searchForm));
         model.addAttribute(SEARCH_CONDITION, searchForm);
         model.addAttribute("products", responses);
@@ -179,7 +187,9 @@ public class HomeController extends BaseController {
         setCurrentSearchRequestAndPageableSession(session, searchForm, pageable);
         PageUtil pageUtil = getPageSize(session);
         Page<Product> products = productService.getAllByCondition(searchForm, pageUtil, false);
-        List<ProductResponse> responses = products.stream().map(ProductResponse::new).collect(Collectors.toList());
+        List<Product> productList = products.getContent();
+        List<ProductResponse> responses = productList.stream().map(ProductResponse::new).collect(Collectors.toList());
+        applyStorePriceRanges(productList, responses);
         model.addAttribute("products", responses);
         
         Voucher discountPrice = voucherRepository.findFirstByCodeAndDeletedIsFalse("DISCOUNT_PRICE");
@@ -261,6 +271,7 @@ public class HomeController extends BaseController {
         model.addAttribute("productLinkeds", this.getLinkedProducts(product));
 
         List<Variation> variations = variationRepository.findAllByPancakeProductId(product.getProductPancakeId());
+        ProductPriceDisplay.apply(product, response, variations);
         String variationsJson = objectMapper.writeValueAsString(variations);
         model.addAttribute("variations", variationsJson);
 
@@ -327,6 +338,31 @@ public class HomeController extends BaseController {
             productLinkeds = productService.getLinkedProducts(productCodes);
         }
 
-        return productLinkeds.stream().map(ProductResponse::new).collect(Collectors.toList());
+        List<ProductResponse> responses = productLinkeds.stream().map(ProductResponse::new).collect(Collectors.toList());
+        applyStorePriceRanges(productLinkeds, responses);
+        return responses;
+    }
+
+    private void applyStorePriceRanges(List<Product> products, List<ProductResponse> responses) {
+        if (products == null || responses == null || products.isEmpty()) {
+            return;
+        }
+        List<String> pancakeIds = products.stream()
+                .map(Product::getProductPancakeId)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<String, List<Variation>> byProduct = pancakeIds.isEmpty()
+                ? Collections.emptyMap()
+                : variationRepository.findAllByPancakeProductIdIn(pancakeIds).stream()
+                    .collect(Collectors.groupingBy(Variation::getPancakeProductId));
+        int count = Math.min(products.size(), responses.size());
+        for (int i = 0; i < count; i++) {
+            String pancakeId = products.get(i).getProductPancakeId();
+            List<Variation> variations = StringUtils.isBlank(pancakeId)
+                    ? Collections.emptyList()
+                    : byProduct.getOrDefault(pancakeId, Collections.emptyList());
+            ProductPriceDisplay.apply(products.get(i), responses.get(i), variations);
+        }
     }
 }

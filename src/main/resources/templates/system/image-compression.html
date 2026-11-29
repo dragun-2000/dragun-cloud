@@ -25,7 +25,7 @@
     <div class="img-cmp">
 
         <div class="alert alert-info">
-            Ảnh &gt; <b th:text="${props.targetBytes / 1024}">500</b> KB được nén xuống dưới ngưỡng (cạnh dài không nhỏ
+            Ảnh &gt; <b th:text="${props.targetBytes / 1048576}">3</b> MB được nén xuống dưới ngưỡng (cạnh dài không nhỏ
             hơn <b th:text="${props.minLongEdge}">1200</b>px). Tên file, định dạng và URL trong DB giữ nguyên; ảnh đã nén
             hoặc nhỏ hơn ngưỡng không bị nén lại; ảnh nào lỗi thì giữ nguyên ảnh gốc.<br>
             Ổ đĩa còn trống — ảnh: <b th:text="${disk['upload']} + ' MB'"></b>,

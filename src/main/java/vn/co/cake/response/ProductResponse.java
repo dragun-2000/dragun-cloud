@@ -110,8 +110,8 @@ public class ProductResponse {
         }
         this.discountPrice = discountAmount;
         this.finalPrice = finalPrice;
-        this.priceDisplay = BigDecimalUtil.formatMoney(this.price);
-        this.discountPriceDisplay = BigDecimalUtil.formatMoney(finalPrice);
+        this.priceDisplay = BigDecimalUtil.formatMoney(this.price) + "VND";
+        this.discountPriceDisplay = BigDecimalUtil.formatMoney(finalPrice) + "VND";
         this.stockQuantity = product.getStockQuantity();
         List<String> category = new ArrayList<>();
         if (StringUtils.isNotEmpty(product.getCategories())) {

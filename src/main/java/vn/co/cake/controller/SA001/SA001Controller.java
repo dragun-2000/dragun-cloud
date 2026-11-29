@@ -62,7 +62,11 @@ public class SA001Controller extends BaseController {
      * @return login view screen
      * */
     @RequestMapping(path ={ RequestPathConst.SA001_LOGIN})
-    public String loginEpoView() {
+    public String loginEpoView(@RequestParam(value = "next", required = false) String next, HttpSession session) {
+        String safeNext = vn.co.cake.security.user.UserSuccessHandler.allowedPostLoginPath(next);
+        if (safeNext != null) {
+            session.setAttribute(BaseConst.POST_LOGIN_REDIRECT, safeNext);
+        }
         return ScreenPathConst.SA001_SCREEN;
     }
     

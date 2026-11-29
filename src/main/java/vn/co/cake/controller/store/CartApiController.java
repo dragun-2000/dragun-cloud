@@ -48,6 +48,9 @@ public class CartApiController {
 
     @PostMapping("/items")
     public ResponseEntity<?> add(@RequestBody LineRequest body, HttpServletRequest request, HttpServletResponse response) {
+        if (!ownerResolver.find(request).filter(CartOwner::isAccount).isPresent()) {
+            return error(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để thêm vào giỏ hàng.");
+        }
         return mutate(request, response, owner -> cartService.addItem(owner, body.getVariationId(), body.getQuantity()));
     }
 

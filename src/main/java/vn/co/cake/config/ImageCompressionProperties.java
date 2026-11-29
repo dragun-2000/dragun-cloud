@@ -23,7 +23,7 @@ public class ImageCompressionProperties {
     private String uploadDir = "c:/data/external-images/";
 
     /** Ảnh có dung lượng <= ngưỡng này không bị nén. Ảnh lớn hơn được nén để xuống dưới ngưỡng. */
-    private long targetBytes = 500L * 1024;
+    private long targetBytes = 3L * 1024 * 1024;
 
     /**
      * Cạnh dài tối thiểu (px) khi phải thu nhỏ để đạt {@link #targetBytes}. Không bao giờ thu nhỏ dưới mức này

@@ -41,8 +41,8 @@
                   <div class="products-content">
                     <h3 class="products-title" th:text="${product.name}"></h3>
                     <h3 th:if="${product.outStock}" style="color: red;">(Hết Hàng)</h3>
-                    <del th:if="${product.hasDiscount}" class="products-price" th:text="${product.priceDisplay} + VND"></del>
-                    <p th:style="${product.hasDiscount} ? 'color: red;' : ''" class="price-standard"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                    <del th:if="${product.hasDiscount}" class="products-price" th:text="${product.priceDisplay}"></del>
+                    <p th:style="${product.hasDiscount} ? 'color: red;' : ''" class="price-standard"><span class="price" th:text="${product.discountPriceDisplay}"></span></p>
                     <div class="products-color">
                       <span th:each="color : ${product.codeColors}" th:style="'background:' + ${color}"></span>
                     </div>
@@ -76,8 +76,8 @@
                   <div class="products-content">
                     <h3 class="products-title" th:text="${product.name}"></h3>
                     <h3 th:if="${product.outStock}" style="color: red;">(Hết Hàng)</h3>
-                    <del th:if="${product.hasDiscount}" class="products-price" th:text="${product.priceDisplay} + VND"></del>
-                    <p th:style="${product.hasDiscount} ? 'color: red;' : ''" class="price-standard"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                    <del th:if="${product.hasDiscount}" class="products-price" th:text="${product.priceDisplay}"></del>
+                    <p th:style="${product.hasDiscount} ? 'color: red;' : ''" class="price-standard"><span class="price" th:text="${product.discountPriceDisplay}"></span></p>
                     <div class="products-color">
                       <span th:each="color : ${product.codeColors}" th:style="'background:' + ${color}"></span>
                     </div>

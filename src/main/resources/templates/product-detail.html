@@ -14,13 +14,14 @@
           <div hidden ><input id="final-price" th:value="${product.finalPrice}"></div>
           <div hidden ><input id="product-name" th:value="${product.name}"></div>
           <div hidden ><input id="variations" th:value="${variations}"></div>
+          <div hidden ><input id="is-login" th:value="${isLogin}"></div>
           <div class="pro-row">
             <div class="pro-inner pc-only">
               <div class="pro-title">
                 <h2 class="tlt" th:text="${product.name}"></h2>
                 <div class="pro-price">
-                  <del class="products-price js-list-price" th:style="${product.hasDiscount} ? '' : 'display:none'" th:text="${product.priceDisplay} + VND"></del>
-                  <p class="price-standard js-sale-price" th:style="${product.hasDiscount} ? 'color: red;' : ''"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                  <del class="products-price js-list-price" th:style="${product.hasDiscount} ? '' : 'display:none'" th:text="${product.priceDisplay}"></del>
+                  <p class="price-standard js-sale-price" th:style="${product.hasDiscount} ? 'color: red;' : ''"><span class="price" th:text="${product.discountPriceDisplay}"></span></p>
                   <span th:if="${product.hasDiscount}" class="discount-badge js-discount-badge" th:text="|-${product.discount.intValue()}%|"></span>
                   <span th:unless="${product.hasDiscount}" class="discount-badge js-discount-badge" style="display:none"></span>
                 </div>
@@ -188,8 +189,8 @@
                   <div class="pro-title">
                     <h2 class="tlt" th:text="${product.name}"></h2>
                     <div class="pro-price">
-                      <del class="products-price js-list-price" th:style="${product.hasDiscount} ? '' : 'display:none'" th:text="${product.priceDisplay} + VND"></del>
-                      <p class="price-standard js-sale-price" th:style="${product.hasDiscount} ? 'color: red;' : ''"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                      <del class="products-price js-list-price" th:style="${product.hasDiscount} ? '' : 'display:none'" th:text="${product.priceDisplay}"></del>
+                      <p class="price-standard js-sale-price" th:style="${product.hasDiscount} ? 'color: red;' : ''"><span class="price" th:text="${product.discountPriceDisplay}"></span></p>
                       <span th:if="${product.hasDiscount}" class="discount-badge js-discount-badge" th:text="|-${product.discount.intValue()}%|"></span>
                       <span th:unless="${product.hasDiscount}" class="discount-badge js-discount-badge" style="display:none"></span>
                     </div>
@@ -320,8 +321,8 @@
                           <h3 class="products-title" th:text="${productLinked.name}"></h3>
                           <h3 th:if="${productLinked.isOutStock()}" style="color: red;">(Hết Hàng)</h3>
                           <p class="products-price">
-                            <del th:if="${productLinked.isHasDiscount()}" class="products-price" th:text="${productLinked.priceDisplay} + VND"></del>
-                            <p th:style="${productLinked.isHasDiscount()} ? 'color: red;' : ''" class="price-standard"><span class="price" th:text="${productLinked.discountPriceDisplay} + VND"></span></p>
+                            <del th:if="${productLinked.isHasDiscount()}" class="products-price" th:text="${productLinked.priceDisplay}"></del>
+                            <p th:style="${productLinked.isHasDiscount()} ? 'color: red;' : ''" class="price-standard"><span class="price" th:text="${productLinked.discountPriceDisplay}"></span></p>
                           </p>
                           <div class="products-color">
                             <span th:each="color : ${codeColors}" th:style="'background:' + ${color}"></span>
