@@ -2,6 +2,7 @@ package vn.co.cake.controller.store;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,6 +25,7 @@ import vn.co.cake.payment.PaymentConstants;
 import vn.co.cake.payment.config.VietQrProperties;
 import vn.co.cake.payment.dto.VietQrAccessStatusResponse;
 import vn.co.cake.payment.service.VietQrPilotAccessService;
+import vn.co.cake.payment.support.CheckoutQuote;
 import vn.co.cake.payment.support.PaymentOrderTotalCalculator;
 import vn.co.cake.repository.OrderRepository;
 import vn.co.cake.repository.ProvinceRepository;
@@ -115,12 +117,20 @@ public class CartController extends BaseController {
     }
 
     @GetMapping("/payment/voucher")
-    public ResponseEntity<Integer> updateToCart(@RequestParam(required = false) String code) {
-        Voucher voucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(code);
-        if (voucher == null) {
+    public ResponseEntity<?> updateToCart(@RequestParam(required = false) String code, HttpSession session) {
+        UserLoginInfo loginInfo = getLoginInfo(session);
+        if (loginInfo == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        if (StringUtils.isBlank(code)) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.ok(voucher.getDiscountPercent());
+        Voucher voucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(code.trim());
+        if (voucher == null || voucher.getDiscountPercent() == null || voucher.getDiscountPercent() <= 0) {
+            return ResponseEntity.badRequest().build();
+        }
+        List<OrderItem> items = cartService.getItems(CartOwner.ofAccount(loginInfo.getId()));
+        return ResponseEntity.ok(paymentOrderTotalCalculator.quote(items, code));
     }
 
     @GetMapping("/payment/vietqr")
@@ -153,19 +163,14 @@ public class CartController extends BaseController {
         List<Province> provinces = provinceRepository.findAllByDeletedFalseOrderByNameAsc();
         model.addAttribute("provinces", provinces);
 
-        String totalPrice = this.getTotalPrice(orderItems, 0);
+        CheckoutQuote quote = paymentOrderTotalCalculator.quote(orderItems, null);
+        String totalPrice = String.valueOf(quote.getMerchandise());
         model.addAttribute("totalPrice", totalPrice);
         model.addAttribute("totalPriceDisplay", BigDecimalUtil.formatMoney(totalPrice));
+        model.addAttribute("shippingFee", quote.getShippingFee());
+        model.addAttribute("totalPriceDisplayFinal", BigDecimalUtil.formatMoney(BigDecimal.valueOf(quote.getPayable())));
 
-        Voucher shippingFee = voucherRepository.findFirstByCodeAndDeletedIsFalse("SHIPPING_FEE");
-        int shippingFeeDefault = 0;
-        if (shippingFee != null && Long.parseLong(totalPrice) < 2000000) {
-            shippingFeeDefault = shippingFee.getShippingFee();
-        }
-        model.addAttribute("shippingFee", shippingFeeDefault);
-        model.addAttribute("totalPriceDisplayFinal", BigDecimalUtil.formatMoney(this.getTotalPrice(orderItems, shippingFeeDefault)));
-
-        long orderGrandTotal = paymentOrderTotalCalculator.calculateGrandTotalVnd(orderItems, null);
+        long orderGrandTotal = quote.getPayable();
         boolean codAllowed = paymentOrderTotalCalculator.isCodAllowed(orderItems, null);
         model.addAttribute("orderGrandTotal", orderGrandTotal);
         model.addAttribute("codAllowed", codAllowed);
@@ -259,8 +264,8 @@ public class CartController extends BaseController {
         }
         
         // Format money
-        BigDecimal total = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
-        response.setMoney_to_collect(BigDecimalUtil.formatMoney(total) + " VND");
+        BigDecimal total = BigDecimal.valueOf(CheckoutQuote.payable(order));
+        response.setMoney_to_collect(BigDecimalUtil.formatMoney(total) + "VND");
 
         String paymentMethod = order.getPaymentMethod();
         response.setPaymentMethod(paymentMethod);
@@ -271,8 +276,8 @@ public class CartController extends BaseController {
         if (remaining.compareTo(BigDecimal.ZERO) < 0) {
             remaining = BigDecimal.ZERO;
         }
-        response.setPaidAmount(BigDecimalUtil.formatMoney(paid) + " VND");
-        response.setRemainingAmount(BigDecimalUtil.formatMoney(remaining) + " VND");
+        response.setPaidAmount(BigDecimalUtil.formatMoney(paid) + "VND");
+        response.setRemainingAmount(BigDecimalUtil.formatMoney(remaining) + "VND");
         
         response.setStatus_name(PancakeOrderStatus.resolveDisplayStatus(order));
         response.setStatusCode(order.getPancakeStatusCode());
@@ -355,7 +360,7 @@ public class CartController extends BaseController {
                         String moneyStr = orderPancakeResponse.getMoney_to_collect().replaceAll("[^0-9]", "");
                         if (!moneyStr.isEmpty()) {
                             BigDecimal money = new BigDecimal(moneyStr);
-                            String formattedMoney = BigDecimalUtil.formatMoney(money) + " VND";
+                            String formattedMoney = BigDecimalUtil.formatMoney(money) + "VND";
                             orderPancakeResponse.setMoney_to_collect(formattedMoney);
                         }
                     } catch (Exception e) {

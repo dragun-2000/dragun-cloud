@@ -34,6 +34,7 @@ public class RequestPathConst {
     // AM002
     public static final String AM002 = "/AM/AM002";
     public static final String AM002_01 = "/AM/AM002-01";
+    public static final String AM002_SYNC_STATUS = "/AM/AM002/sync-status";
     public static final String AM003 = "/AM/AM003";
     public static final String AM003_01 = "/AM/AM003-01";
     public static final String AM003_01_REGISTER = "/AM/AM003-01/register";
@@ -62,6 +63,8 @@ public class RequestPathConst {
     // AM008
     public static final String AM008 = "/AM/AM008";
     public static final String AM008_UPDATE_DISCOUNT = "/AM/AM008/update-discount";
+    public static final String AM008_01 = "/AM/AM008-01/{id}";
+    public static final String AM008_01_UPDATE = "/AM/AM008-01/{id}/update-discount";
 
     // AM009
     public static final String AM009 = "/AM/AM009";

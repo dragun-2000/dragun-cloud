@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.w3.org/1999/xhtml" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{template/baseManage.html}">
+<div class="container-fluid" layout:fragment="main-content">
+  <script th:src="@{/js/jquery-3.3.1.min.js}"></script>
+  <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+  <input type="hidden" id="product-id" th:value="${product.id}" />
+
+  <div class="row">
+    <div th:replace="~{template/sidebar :: sidebar}"></div>
+
+    <main class="main-content col-lg-10 col-md-9 col-sm-12 p-0 offset-lg-2 offset-md-3">
+      <div th:replace="~{template/navbar :: navbar}"></div>
+
+      <div class="main-content-container container-fluid">
+        <div class="page-header text-center no-gutters py-4">
+          <h3 class="page-title font-weight-bold">Giảm Giá Theo Variation</h3>
+          <div class="mt-2">
+            <span th:text="${product.code}"></span>
+            <span> - </span>
+            <span th:text="${product.name}"></span>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <a class="btn custom-btn-light" th:href="@{/AM/AM008}">Quay lại</a>
+          <button type="button" id="saveVariationDiscount" class="btn btn-primary ml-2"
+                  th:disabled="${variations == null or variations.isEmpty()}">Lưu giảm giá</button>
+        </div>
+
+        <div class="card card-small mb-4">
+          <div class="card-body p-0 text-center">
+            <div class="table-responsive card-border">
+              <table class="table mb-0 table-bordered table-hover">
+                <thead class="bg-light">
+                <tr>
+                  <th>Size</th>
+                  <th>Màu</th>
+                  <th>Kiểu</th>
+                  <th>Giá Niêm Yết</th>
+                  <th>Giảm Giá (%)</th>
+                  <th>Giá Bán</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="variation : ${variations}">
+                  <td th:text="${variation.size}"></td>
+                  <td th:text="${variation.color}"></td>
+                  <td th:text="${variation.type}"></td>
+                  <td class="text-right" th:text="${variation.retailPrice != null ? #numbers.formatInteger(variation.retailPrice, 1, 'COMMA') + 'VND' : '-'}"></td>
+                  <td>
+                    <input type="number" class="form-control variation-discount" min="0" max="99" step="1"
+                           th:data-variation-id="${variation.id}"
+                           th:value="${variation.discount != null ? #numbers.formatInteger(variation.discount, 1, 'NONE') : 0}">
+                  </td>
+                  <td class="text-right" th:text="${variation.finalPrice != null ? #numbers.formatInteger(variation.finalPrice, 1, 'COMMA') + 'VND' : '-'}"></td>
+                </tr>
+                <tr th:if="${variations == null or variations.isEmpty()}">
+                  <td colspan="6">Sản phẩm chưa có variation</td>
+                </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <small class="form-text text-muted">Nhập số nguyên từ 0 đến 99 cho từng variation. Nhập 0 để bỏ giảm giá. Giá product trên trang chủ không đổi.</small>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal fade" id="am008-alert-modal" tabindex="-1" role="dialog" data-backdrop="static" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered w-450" role="document">
+      <div class="modal-content">
+        <div class="modal-body">
+          <div class="col-12 modal-title text-center mb-4" id="am008-alert-message"></div>
+          <div class="modal-footer justify-content-center border-top-0">
+            <button type="button" class="btn custom-btn-info btn-120" data-dismiss="modal">OK</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    $(document).ready(function () {
+      function showAlert(message) {
+        $('#am008-alert-message').text(message);
+        $('#am008-alert-modal').modal('show');
+      }
+
+      $('#saveVariationDiscount').on('click', function () {
+        var lines = [];
+        var invalid = false;
+        $('.variation-discount').each(function () {
+          var raw = $.trim($(this).val());
+          if (!/^\d{1,2}$/.test(raw)) {
+            invalid = true;
+            return;
+          }
+          lines.push({variationId: $(this).data('variation-id'), discount: parseInt(raw, 10)});
+        });
+        if (invalid || lines.length === 0) {
+          showAlert('Mỗi variation cần % giảm giá là số nguyên từ 0 đến 99.');
+          return;
+        }
+        var $btn = $(this);
+        $btn.prop('disabled', true);
+        $.ajax({
+          url: '/AM/AM008-01/' + $('#product-id').val() + '/update-discount',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({variations: lines}),
+          headers: {"X-CSRF-TOKEN": $("input[name='_csrf']").val()},
+          success: function (response) {
+            if (response.success) {
+              location.reload();
+              return;
+            }
+            showAlert(response.message || 'Cập nhật thất bại');
+            $btn.prop('disabled', false);
+          },
+          error: function (xhr) {
+            var message = 'Lỗi hệ thống';
+            if (xhr.responseJSON && xhr.responseJSON.message) {
+              message = xhr.responseJSON.message;
+            }
+            showAlert(message);
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+    });
+  </script>
+</div>
+</html>

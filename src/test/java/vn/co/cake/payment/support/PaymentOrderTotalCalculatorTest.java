@@ -115,12 +115,12 @@ class PaymentOrderTotalCalculatorTest {
     }
 
     @Test
-    void calculateGrandTotalVnd_truncatesFractionalSubtotal() {
+    void calculateGrandTotalVnd_roundsMerchandiseHalfUpThenFloorsVoucher() {
         givenSubtotal("1000.9");
         givenVoucher(VOUCHER_CODE, 10);
 
-        // subtotal.longValue() = 1000; discount floor(100.09) = 100
-        assertEquals(1000L - 100L + SHIPPING_FEE, calculator.calculateGrandTotalVnd(ITEMS, VOUCHER_CODE));
+        // merchandise HALF_UP 1001; voucher floor(100.1) = 100
+        assertEquals(1001L - 100L + SHIPPING_FEE, calculator.calculateGrandTotalVnd(ITEMS, VOUCHER_CODE));
     }
 
     @Test

@@ -27,7 +27,6 @@ var vnpayVisibleToAll = true;
 var vnpaySessionUnlocked = false;
 var vnpayWrongPasswordMessage =
     'Tính năng VNPAY chưa phát hành. Vui lòng đợi đến khi phát hành. Vui lòng chọn phương thức thanh toán khi nhận hàng (COD) và xác nhận lại.';
-var appliedVoucherDiscountPercent = 0;
 var VIETQR_EXPIRE_MESSAGE = 'Phiên thanh toán đã hết hạn. Vui lòng đặt hàng lại.';
 var VIETQR_COUNTDOWN_MS = 5 * 60 * 1000;
 
@@ -743,7 +742,7 @@ function formatMoneyNumber(amount) {
     if (isNaN(num)) {
         return String(amount);
     }
-    return num.toLocaleString('vi-VN');
+    return Math.round(num).toLocaleString('en-US') + 'VND';
 }
 
 $(document).ready(function() {
@@ -861,13 +860,16 @@ if (applyBtn) {
             .then(function (response) {
                 if (!response.ok) {
                     showNotification('error', 'Mã giảm giá đã hết hạn');
-                    return 0;
+                    return null;
                 }
                 showNotification('success', 'Sử dụng mã giảm giá thành công');
-                return response.text();
+                return response.json();
             })
-            .then(function (discountValue) {
-                updateBill(discountValue);
+            .then(function (quote) {
+                if (!quote) {
+                    return;
+                }
+                applyServerQuote(quote);
             })
             .catch(function (error) {
                 console.error('Lỗi:', error);
@@ -899,24 +901,22 @@ function setOrderGrandTotalValue(grandTotal) {
     }
 }
 
-function updateBill(discountPercent) {
-    if (!discountPercent || discountPercent === 0) {
-        return;
-    }
-    appliedVoucherDiscountPercent = parseInt(discountPercent, 10) || 0;
-    var subtotal = getSubtotalAmount();
-    var discountAmount = Math.floor(subtotal * appliedVoucherDiscountPercent / 100);
-    var shippingFee = getShippingFeeAmount();
-    var grandTotal = subtotal - discountAmount + shippingFee;
-
+function applyServerQuote(quote) {
     var discountDisplay = document.getElementById('discount-price');
     if (discountDisplay) {
-        discountDisplay.textContent = formatMoney(discountAmount) + ' VND';
+        discountDisplay.textContent = formatMoney(quote.voucherDiscount);
+    }
+    if (shippingPrice && shippingPrice.length > 0) {
+        shippingPrice[0].textContent = formatMoney(quote.shippingFee);
+    }
+    var shippingInput = document.getElementById('shipping-fee-amount');
+    if (shippingInput) {
+        shippingInput.value = quote.shippingFee;
     }
     if (totalBillDisplay) {
-        totalBillDisplay.textContent = formatMoney(grandTotal) + ' VND';
+        totalBillDisplay.textContent = formatMoney(quote.payable);
     }
-    setOrderGrandTotalValue(grandTotal);
+    setOrderGrandTotalValue(quote.payable);
     applyPaymentMethodRules();
 }
 
@@ -947,9 +947,7 @@ function getOrderGrandTotal() {
     if (grandTotalEl && grandTotalEl.value !== '') {
         return parseMoneyInt(grandTotalEl.value);
     }
-    var subtotal = getSubtotalAmount();
-    var discountAmount = Math.floor(subtotal * (appliedVoucherDiscountPercent || 0) / 100);
-    return subtotal - discountAmount + getShippingFeeAmount();
+    return getSubtotalAmount() + getShippingFeeAmount();
 }
 
 function isCodAllowedForCurrentOrder() {
@@ -1025,7 +1023,7 @@ function syncOrderButtonForPaymentRules(checkoutBlocked) {
 }
 
 function formatMoney(value) {
-    return value.toLocaleString('vi-VN');
+    return Math.round(Number(value)).toLocaleString('en-US') + 'VND';
 }
 
 function showNotification(type, message) {
@@ -1127,6 +1125,10 @@ function performCreateOrder(formElement, orderBtn, originalButtonText) {
         orderId: orderId, fullName: fullName, email: email, phone: phone, paymentMethod: paymentMethod,
         province: province, district: district, ward: ward, address: address, note: note, voucher: voucher
     };
+    var seenMerchandise = document.getElementById('totalPriceBill');
+    if (seenMerchandise && seenMerchandise.value !== '') {
+        data.merchandise = parseMoneyInt(seenMerchandise.value);
+    }
 
     // VNPAY xử lý riêng trong vnpay-checkout.js (API /api/vnpay/create, redirect sang cổng VNPAY).
     if (paymentMethod === 'VNPAY' && typeof startVnpayCheckout === 'function') {

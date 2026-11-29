@@ -2,6 +2,7 @@ package vn.co.cake.controller.AM002;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.Date;
@@ -11,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -53,6 +55,28 @@ class AM002OrderCreatedTimeTest {
         } finally {
             TimeZone.setDefault(original);
         }
+    }
+
+    @Test
+    void orderListShowsMerchandiseVoucherShippingAndPayable() {
+        Order order = new Order();
+        order.setCode("DB0002");
+        order.setVoucher("SALE10");
+        order.setTotalAmount(new BigDecimal("246000"));
+        order.setVoucherDiscount(new BigDecimal("10000"));
+        order.setShippingFee(new BigDecimal("30000"));
+        order.setCreated(Date.from(ORDERED_AT));
+
+        String html = renderOrderRows("AM002/AM002",
+                Collections.singletonList(OrderDetailResponse.forList(order)));
+
+        int code = html.indexOf("SALE10");
+        int merchandise = html.indexOf("246,000VND");
+        int voucher = html.indexOf("10,000VND", merchandise + 1);
+        int shipping = html.indexOf("30,000VND", voucher + 1);
+        int payable = html.indexOf("266,000VND", shipping + 1);
+        assertTrue(code >= 0 && code < merchandise && voucher > merchandise && shipping > voucher && payable > shipping,
+                "AM002 phải hiện mã, tiền hàng, voucher, phí ship rồi khách phải trả, nhưng ra:\n" + html);
     }
 
     private String renderOrderRows(String template, List<OrderDetailResponse> orders) {

@@ -19,6 +19,7 @@ public class OrderConfirmationMailModel {
     private String email;
     private String note;
     private String subtotalDisplay;
+    private String voucherDiscountDisplay;
     private String shippingFeeDisplay;
     private String grandTotalDisplay;
     /** Đã thanh toán / Chưa thanh toán / Đã thanh toán một phần */

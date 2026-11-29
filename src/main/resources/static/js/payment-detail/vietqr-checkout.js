@@ -23,7 +23,7 @@ $(function () {
         if (isNaN(num)) {
             return String(amount);
         }
-        return num.toLocaleString('vi-VN');
+        return Math.round(num).toLocaleString('en-US') + 'VND';
     }
 
     function renderCheckoutDetails(details) {

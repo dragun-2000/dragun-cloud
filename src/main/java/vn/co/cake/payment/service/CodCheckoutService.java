@@ -120,7 +120,8 @@ public class CodCheckoutService {
 
         PaymentCheckoutFlowLog.step(traceId, 2,
 
-                "COD: đơn DB đã tạo — orderId=%s, total=%s", order.getId(), order.getTotalAmount());
+                "COD: đơn DB đã tạo — orderId=%s, total=%s", order.getId(),
+                vn.co.cake.payment.support.CheckoutQuote.payable(order));
 
 
 
@@ -140,7 +141,8 @@ public class CodCheckoutService {
 
         paymentTransactionLogService.logSuccess(PaymentConstants.METHOD_COD, PaymentConstants.EVENT_CHECKOUT_COD,
 
-                null, order.getId(), order.getCode(), accountId, null, null, order.getTotalAmount(),
+                null, order.getId(), order.getCode(), accountId, null, null,
+                java.math.BigDecimal.valueOf(vn.co.cake.payment.support.CheckoutQuote.payable(order)),
 
                 null, ORDER_SUCCESS_MESSAGE, null, null);
 

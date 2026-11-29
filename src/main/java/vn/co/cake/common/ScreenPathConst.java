@@ -37,6 +37,7 @@ public class ScreenPathConst {
     public static final String AM006_SCREEN = "AM006/AM006";
     
     public static final String AM008_SCREEN = "AM008/AM008";
+    public static final String AM008_01_SCREEN = "AM008/AM008_01";
     
     public static final String AM009_SCREEN = "AM009/AM009";
 

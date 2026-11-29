@@ -11,7 +11,7 @@ let cart = { items: JSON.parse(document.getElementById('orderItems-default').val
 let requestQueue = Promise.resolve();
 
 function formatMoney(value) {
-    return Number(value).toLocaleString('vi-VN');
+    return Math.round(Number(value)).toLocaleString('en-US') + 'VND';
 }
 
 function lineKey(item) {
@@ -81,8 +81,8 @@ function hideEmptyCart() {
 
 function updateTotals() {
     const total = cart.items.reduce((sum, item) => sum + item.quantity * item.price, 0);
-    totalBillTemp.textContent = formatMoney(total) + ' VND';
-    totalBill.textContent = formatMoney(total) + ' VND';
+    totalBillTemp.textContent = formatMoney(total);
+    totalBill.textContent = formatMoney(total);
 }
 
 function renderCart() {
@@ -130,10 +130,7 @@ function renderCart() {
                   <img class="svg" src="/images/common/icon-plus.svg" alt="plus">
                 </button>
               </div>
-              <ul class="cart-price">
-                <li class="discount"></li>
-                <li class="salePrice"></li>
-              </ul>
+              <ul class="cart-price"></ul>
             </td>
             <td><p class="cart-color"></p></td>
             <td>
@@ -145,7 +142,33 @@ function renderCart() {
         row.querySelector('.cart-thumb img').src = item.image || '';
         row.querySelector('.cart-title').textContent = item.name || '';
         row.querySelector('.cart-color').textContent = item.option ? '[Option: ' + item.option + ']' : '';
-        row.querySelector('.salePrice').textContent = formatMoney(item.price * item.quantity);
+        const priceBox = row.querySelector('.cart-price');
+        const list = Number(item.listPrice);
+        const unit = Number(item.price);
+        const qty = Number(item.quantity) || 0;
+        const hasDiscount = list > 0 && unit > 0 && unit < list;
+        if (hasDiscount) {
+            const listPrice = document.createElement('li');
+            listPrice.className = 'cart-list-price';
+            listPrice.textContent = formatMoney(list * qty);
+            priceBox.appendChild(listPrice);
+        }
+        const saleRow = document.createElement('li');
+        saleRow.className = 'cart-sale-row';
+        const salePrice = document.createElement('span');
+        salePrice.className = hasDiscount ? 'cart-sale-price' : 'cart-sale-price is-regular';
+        salePrice.textContent = formatMoney(unit * qty);
+        saleRow.appendChild(salePrice);
+        if (hasDiscount) {
+            const percent = Math.round((list - unit) * 100 / list);
+            if (percent > 0) {
+                const badge = document.createElement('span');
+                badge.className = 'cart-discount-badge';
+                badge.textContent = '-' + percent + '%';
+                saleRow.appendChild(badge);
+            }
+        }
+        priceBox.appendChild(saleRow);
 
         const minus = row.querySelector('.btn-minus');
         const plus = row.querySelector('.btn-plus');

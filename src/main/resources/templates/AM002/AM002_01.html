@@ -45,8 +45,8 @@
                   <tr th:each="order, item : ${orderItems}" th:if="${orderItems.size() > 0}">
                     <td class="text-center" th:text="${order.productName}"></td>
                     <td class="text-center" th:text="${order.displayId}"></td>
-                    <td class="text-center" th:text="${order.price}"></td>
-                    <td class="text-center" th:text="${order.finalPrice}"></td>
+                    <td class="text-center" th:text="${order.price != null ? #numbers.formatInteger(order.price, 1, 'COMMA') + 'VND' : '-'}"></td>
+                    <td class="text-center" th:text="${order.finalPrice != null ? order.finalPrice + 'VND' : '-'}"></td>
                     <td class="text-center" th:text="${order.quantity}"></td>
                   </tr>
                   <tr th:if="${totalRecord == 0}">

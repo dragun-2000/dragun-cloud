@@ -1,21 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
 
-    <springProfile name="default">
-        <property name="logPathFile" value="/var/log/spring"/>
-    </springProfile>
-
-    <springProfile name="development">
-        <property name="logPathFile" value="/var/log/spring"/>
-    </springProfile>
-
-    <springProfile name="staging">debase
-        <property name="logPathFile" value="/var/log/spring"/>
-    </springProfile>
-
-    <springProfile name="production">
-        <property name="logPathFile" value="/var/log/spring"/>
-    </springProfile>
+    <property name="logPathFile" value="/app/log"/>
+    <property name="logFileName" value="app"/>
 
     <appender name="Console" class="ch.qos.logback.core.ConsoleAppender">
         <layout class="ch.qos.logback.classic.PatternLayout">
@@ -31,18 +18,11 @@
             <charset>UTF-8</charset>
             <Pattern>%d %p %C{1.} [%t] %m%n</Pattern>
         </encoder>
-
-<!--        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">-->
-<!--            &lt;!&ndash; daily rollover Once any of the below condition met, it will change the file name as below and compressed it. &ndash;&gt;-->
-<!--            <fileNamePattern>${logPathFile}/archived/${logFileName}_%d{yyyy-MM-dd}.%i.log.zip</fileNamePattern>-->
-<!--            &lt;!&ndash; keep 30 days' worth of history &ndash;&gt;-->
-<!--            <maxHistory>30</maxHistory>-->
-<!--            &lt;!&ndash; or whenever the file size reaches 2048MB &ndash;&gt;-->
-<!--            <timeBasedFileNamingAndTriggeringPolicy-->
-<!--                    class="ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP">-->
-<!--                <maxFileSize>2048MB</maxFileSize>-->
-<!--            </timeBasedFileNamingAndTriggeringPolicy>-->
-<!--        </rollingPolicy>-->
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${logPathFile}/archived/${logFileName}_%d{yyyy-MM-dd}.log.gz</fileNamePattern>
+            <maxHistory>1</maxHistory>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
     </appender>
 
     <!-- LOG INFO và ERROR - Tắt DEBUG -->

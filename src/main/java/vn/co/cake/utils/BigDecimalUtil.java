@@ -3,7 +3,10 @@ package vn.co.cake.utils;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 @Slf4j
 public class BigDecimalUtil {
@@ -85,17 +88,23 @@ public class BigDecimalUtil {
     }
     
     public static String formatMoney(BigDecimal value) {
-        DecimalFormat formatter = new DecimalFormat("#,###");
-        return formatter.format(value);
+        if (value == null) {
+            throw new IllegalArgumentException("value");
+        }
+        return vndFormat().format(value.setScale(0, RoundingMode.HALF_UP));
     }
-    
+
     public static String formatMoney(int value) {
-        DecimalFormat formatter = new DecimalFormat("#,###");
-        return formatter.format(value);
+        return vndFormat().format(value);
     }
 
     public static String formatMoney(String value) {
-        DecimalFormat formatter = new DecimalFormat("#,###");
-        return formatter.format(Long.parseLong(value));
+        return vndFormat().format(Long.parseLong(value));
+    }
+
+    private static DecimalFormat vndFormat() {
+        DecimalFormat formatter = new DecimalFormat("#,###", DecimalFormatSymbols.getInstance(Locale.US));
+        formatter.setRoundingMode(RoundingMode.HALF_UP);
+        return formatter;
     }
 }

@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import vn.co.cake.dto.OrderItem;
 import vn.co.cake.exception.CommonServletException;
 import vn.co.cake.payment.PaymentConstants;
+import vn.co.cake.payment.support.CheckoutQuote;
 import vn.co.cake.payment.config.VietQrProperties;
 import vn.co.cake.payment.dto.CheckoutPendingSnapshot;
 import vn.co.cake.payment.dto.PaymentCheckoutResponse;
@@ -77,7 +78,6 @@ public class VietQrCheckoutService {
             throw new CommonServletException("Giỏ hàng trống");
         }
         String vietqrOrderId = orderService.generateOrderCode();
-        BigDecimal grandTotal = orderService.calculateGrandTotal(cartItems);
         String content = VietQrContentNormalizer.normalizeOrderContent(vietqrOrderId);
         Date expiresAt = calculateExpiresAt();
 
@@ -98,6 +98,7 @@ public class VietQrCheckoutService {
         CheckoutPending pending = new CheckoutPending();
         pending.setVietqrOrderId(vietqrOrderId);
         pending.setAccountId(accountId);
+        BigDecimal grandTotal = BigDecimal.valueOf(CheckoutQuote.payable(draftOrder));
         pending.setAmount(grandTotal);
         pending.setContent(content);
         pending.setStatus(PaymentConstants.CHECKOUT_STATUS_PENDING);

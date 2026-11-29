@@ -9,6 +9,7 @@ import vn.co.cake.entity.Product;
 import vn.co.cake.exception.CommonServletException;
 import vn.co.cake.request.ProductCreateRequest;
 import vn.co.cake.request.ProductSearchRequest;
+import vn.co.cake.request.VariationDiscountUpdateRequest;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,4 +29,6 @@ public interface ProductService {
     void updateProductDiscountPrice(ShippingDto discountDto);
     void resetProductDiscountPrice();
     void updateProductsDiscount(List<Long> productIds, BigDecimal discount) throws CommonServletException;
+    void updateVariationsDiscount(List<Long> variationIds, BigDecimal discount) throws CommonServletException;
+    void updateProductVariationsDiscount(Long productId, List<VariationDiscountUpdateRequest.Line> lines) throws CommonServletException;
 }

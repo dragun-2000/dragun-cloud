@@ -14,8 +14,10 @@ import vn.co.cake.repository.ProductRepository;
 import vn.co.cake.repository.VariationRepository;
 import vn.co.cake.request.ProductCreateRequest;
 import vn.co.cake.request.ProductSearchRequest;
+import vn.co.cake.request.VariationDiscountUpdateRequest;
 import vn.co.cake.service.ProductService;
 import vn.co.cake.service.external.PancakePosService;
+import vn.co.cake.utils.OrderPricingUtil;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -184,12 +186,13 @@ public class ProductServiceImpl implements ProductService {
                 variationDebase.setName(variationPancake.getProduct().getName());
                 variationDebase.setRemainQuantity(variationPancake.getRemain_quantity());
                 variationDebase.setRetailPrice(variationPancake.getRetail_price());
+                OrderPricingUtil.applyVariationPrice(variationDebase);
                 
                 List<VariationResponse.Field> fields = variationPancake.getFields();
                 for (VariationResponse.Field field : fields) {
                     if ("Size".equalsIgnoreCase(field.getName())) {
                         variationDebase.setSize(field.getValue());
-                    } else if ("Màu".equalsIgnoreCase(field.getName())) {
+                    } else if ("Màu".equalsIgnoreCase(field.getName()) || "color".equalsIgnoreCase(field.getName())) {
                         variationDebase.setColor(field.getValue());
                     } else if ("Kiểu".equalsIgnoreCase(field.getName())) {
                         variationDebase.setType(field.getValue());
@@ -238,7 +241,7 @@ public class ProductServiceImpl implements ProductService {
         List<Product> products = productRepository.findAll();
         products.forEach(product -> {
             BigDecimal oldDiscount = product.getDiscount();
-            if (oldDiscount.intValue() <= 0) return;
+            if (oldDiscount == null || oldDiscount.intValue() <= 0) return;
             product.setDiscount(BigDecimal.ZERO);
             product.setDiscountPrice(BigDecimal.ZERO);
             product.setFinalPrice(product.getPrice());
@@ -247,6 +250,16 @@ public class ProductServiceImpl implements ProductService {
         });
         
         productRepository.saveAll(products);
+        resetVariationDiscounts();
+    }
+
+    private void resetVariationDiscounts() {
+        List<Variation> variations = variationRepository.findAll();
+        variations.forEach(variation -> {
+            variation.setDiscount(BigDecimal.ZERO);
+            OrderPricingUtil.applyVariationPrice(variation);
+        });
+        variationRepository.saveAll(variations);
     }
 
     @Override
@@ -255,11 +268,7 @@ public class ProductServiceImpl implements ProductService {
             throw new CommonServletException("Vui lòng chọn ít nhất một sản phẩm!");
         }
         
-        // Số nguyên 0–99; 0 = bỏ giảm giá cho các sản phẩm đã chọn.
-        if (discount == null || discount.compareTo(BigDecimal.ZERO) < 0 || discount.compareTo(new BigDecimal("99")) > 0
-                || discount.stripTrailingZeros().scale() > 0) {
-            throw new CommonServletException("Giảm giá phải là số nguyên từ 0 đến 99!");
-        }
+        requirePercent(discount);
         
         List<Product> products = productRepository.findAllByIdIn(productIds);
         if (products.isEmpty()) {
@@ -286,5 +295,85 @@ public class ProductServiceImpl implements ProductService {
         });
         
         productRepository.saveAll(products);
+        applyDiscountToProductVariations(products, discount);
+    }
+
+    private void applyDiscountToProductVariations(List<Product> products, BigDecimal discount) {
+        List<String> pancakeIds = products.stream()
+                .map(Product::getProductPancakeId)
+                .filter(id -> id != null && !id.trim().isEmpty())
+                .distinct()
+                .collect(Collectors.toList());
+        if (pancakeIds.isEmpty()) {
+            return;
+        }
+        List<Variation> variations = variationRepository.findAllByPancakeProductIdIn(pancakeIds);
+        variations.forEach(variation -> {
+            variation.setDiscount(discount);
+            OrderPricingUtil.applyVariationPrice(variation);
+        });
+        variationRepository.saveAll(variations);
+    }
+
+    @Override
+    public void updateVariationsDiscount(List<Long> variationIds, BigDecimal discount) throws CommonServletException {
+        if (variationIds == null || variationIds.isEmpty()) {
+            throw new CommonServletException("Vui lòng chọn ít nhất một variation!");
+        }
+        requirePercent(discount);
+        List<Variation> variations = variationRepository.findAllById(variationIds);
+        if (variations.isEmpty()) {
+            throw new CommonServletException("Không tìm thấy variation nào!");
+        }
+        variations.forEach(variation -> {
+            variation.setDiscount(discount);
+            OrderPricingUtil.applyVariationPrice(variation);
+        });
+        variationRepository.saveAll(variations);
+    }
+
+    @Override
+    public void updateProductVariationsDiscount(Long productId, List<VariationDiscountUpdateRequest.Line> lines)
+            throws CommonServletException {
+        if (lines == null || lines.isEmpty()) {
+            throw new CommonServletException("Vui lòng chọn ít nhất một variation!");
+        }
+        Product product = detail(productId);
+        if (product.getProductPancakeId() == null || product.getProductPancakeId().trim().isEmpty()) {
+            throw new CommonServletException("Sản phẩm không có variation để cập nhật!");
+        }
+        List<Long> ids = lines.stream()
+                .map(VariationDiscountUpdateRequest.Line::getVariationId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        List<Variation> variations = variationRepository.findAllById(ids);
+        if (variations.size() != ids.size()) {
+            throw new CommonServletException("Không tìm thấy variation nào!");
+        }
+        for (Variation variation : variations) {
+            if (!product.getProductPancakeId().equals(variation.getPancakeProductId())) {
+                throw new CommonServletException("Variation không thuộc sản phẩm này!");
+            }
+        }
+        Map<Long, Variation> byId = variations.stream()
+                .collect(Collectors.toMap(Variation::getId, variation -> variation));
+        for (VariationDiscountUpdateRequest.Line line : lines) {
+            if (line.getVariationId() == null || !byId.containsKey(line.getVariationId())) {
+                throw new CommonServletException("Không tìm thấy variation nào!");
+            }
+            requirePercent(line.getDiscount());
+            Variation variation = byId.get(line.getVariationId());
+            variation.setDiscount(line.getDiscount());
+            OrderPricingUtil.applyVariationPrice(variation);
+        }
+        variationRepository.saveAll(variations);
+    }
+
+    private void requirePercent(BigDecimal discount) throws CommonServletException {
+        if (discount == null || discount.compareTo(BigDecimal.ZERO) < 0 || discount.compareTo(new BigDecimal("99")) > 0
+                || discount.stripTrailingZeros().scale() > 0) {
+            throw new CommonServletException("Giảm giá phải là số nguyên từ 0 đến 99!");
+        }
     }
 }

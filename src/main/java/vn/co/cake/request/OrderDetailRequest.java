@@ -23,6 +23,8 @@ public class OrderDetailRequest implements Serializable {
     private String ward;
     private String note;
     private String voucher;
+    /** Tiền hàng trang thanh toán đã hiện. Null thì server vẫn tính quote của chính nó. */
+    private Long merchandise;
     
     private List<OrderItem> newOrderItems;
 }

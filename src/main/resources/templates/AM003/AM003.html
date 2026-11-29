@@ -110,9 +110,9 @@
                                         </td>
                                         <td class="centered" th:text="${product.code}"></td>
                                         <td class="centered" th:text="${product.subCode}"></td>
-                                        <td class="centered" th:text="${product.price}"></td>
-                                        <td class="centered" th:text="${product.finalPrice}"></td>
-                                        <td class="centered" th:text="${product.discountPrice}"></td>
+                                        <td class="centered" th:text="${product.price != null ? #numbers.formatInteger(product.price, 1, 'COMMA') + 'VND' : '-'}"></td>
+                                        <td class="centered" th:text="${product.finalPrice != null ? #numbers.formatInteger(product.finalPrice, 1, 'COMMA') + 'VND' : '-'}"></td>
+                                        <td class="centered" th:text="${product.discountPrice != null ? #numbers.formatInteger(product.discountPrice, 1, 'COMMA') + 'VND' : '-'}"></td>
                                         <td class="centered" th:text="${product.stockQuantity}"></td>
                                         <td class="centered" >
                                             <a class="mr-4" style="color: #22928B" th:href="@{'/AM/AM003-02/' + ${product.id}}"><i class="fas fa-user-edit"></i></a>

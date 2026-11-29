@@ -80,11 +80,11 @@
                       <br th:if="${item.option != null}"/>
                       <span th:if="${item.option != null}" style="font-size:12px;color:#6b7280;" th:text="${item.option}">Option</span>
                       <br/>
-                      <span style="font-size:12px;color:#9ca3af;" th:text="|${item.unitPriceDisplay} VND|">Giá</span>
+                      <span style="font-size:12px;color:#9ca3af;" th:text="|${item.unitPriceDisplay}VND|">Giá</span>
                     </td>
                     <td align="center" style="padding:12px 8px;border-bottom:1px solid #eee;" th:text="${item.quantity}">1</td>
                     <td align="right" style="padding:12px;border-bottom:1px solid #eee;white-space:nowrap;">
-                      <span th:text="${item.lineTotalDisplay}">0</span> VND
+                      <span th:text="${item.lineTotalDisplay + 'VND'}">0VND</span>
                     </td>
                   </tr>
                 </tbody>
@@ -93,16 +93,20 @@
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:24px;font-size:15px;">
                 <tr>
                   <td style="padding:6px 0;color:#6b7280;">Tạm tính</td>
-                  <td align="right" style="padding:6px 0;"><span th:text="${mail.subtotalDisplay}">0</span> VND</td>
+                  <td align="right" style="padding:6px 0;"><span th:text="${mail.subtotalDisplay + 'VND'}">0VND</span></td>
+                </tr>
+                <tr th:if="${mail.voucherDiscountDisplay != null}">
+                  <td style="padding:6px 0;color:#6b7280;">Mã giảm giá</td>
+                  <td align="right" style="padding:6px 0;">-<span th:text="${mail.voucherDiscountDisplay + 'VND'}">0VND</span></td>
                 </tr>
                 <tr>
                   <td style="padding:6px 0;color:#6b7280;">Phí vận chuyển</td>
-                  <td align="right" style="padding:6px 0;"><span th:text="${mail.shippingFeeDisplay}">0</span> VND</td>
+                  <td align="right" style="padding:6px 0;"><span th:text="${mail.shippingFeeDisplay + 'VND'}">0VND</span></td>
                 </tr>
                 <tr>
                   <td style="padding:12px 0 0;font-size:17px;font-weight:bold;border-top:2px solid #152238;">Tổng cộng đơn hàng</td>
                   <td align="right" style="padding:12px 0 0;font-size:17px;font-weight:bold;color:#152238;border-top:2px solid #152238;">
-                    <span th:text="${mail.grandTotalDisplay}">0</span> VND
+                    <span th:text="${mail.grandTotalDisplay + 'VND'}">0VND</span>
                   </td>
                 </tr>
               </table>
@@ -120,13 +124,13 @@
                       <tr>
                         <td style="padding:4px 0;color:#6b7280;">Đã thanh toán</td>
                         <td align="right" style="padding:4px 0;font-weight:bold;color:#152238;">
-                          <span th:text="${mail.paidAmountDisplay}">0</span> VND
+                          <span th:text="${mail.paidAmountDisplay + 'VND'}">0VND</span>
                         </td>
                       </tr>
                       <tr th:if="${!mail.fullyPaid}">
                         <td style="padding:4px 0;color:#6b7280;">Còn phải thanh toán</td>
                         <td align="right" style="padding:4px 0;font-weight:bold;color:#b45309;">
-                          <span th:text="${mail.remainingAmountDisplay}">0</span> VND
+                          <span th:text="${mail.remainingAmountDisplay + 'VND'}">0VND</span>
                         </td>
                       </tr>
                     </table>

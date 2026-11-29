@@ -10,7 +10,7 @@
       <h2 class="delivery-title">Kết quả thanh toán VNPAY</h2>
       <p th:if="${txnRef != null}">Mã đơn: <strong th:text="${txnRef}"></strong></p>
       <p th:if="${amount != null}">Số tiền:
-        <strong th:text="${#numbers.formatDecimal(amount, 1, 'POINT', 0, 'COMMA')}"></strong> VND</p>
+        <strong th:text="${#numbers.formatInteger(amount, 1, 'COMMA') + 'VND'}"></strong></p>
 
       <p id="vnpay-return-message" th:classappend="${success} ? 'text-success' : 'text-danger'"
          th:text="${message}"></p>

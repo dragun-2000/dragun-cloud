@@ -356,23 +356,26 @@ public class PancakePosService {
     }
     
     /**
-     * Job định kỳ: gom đơn theo SĐT, gọi Pancake tối thiểu rồi lưu status / tracking vào DB.
+     * Job định kỳ và nút AM002: gom mọi đơn chưa kết thúc theo SĐT, gọi Pancake rồi lưu status / tracking.
      * Mỗi đơn ghi DB trong transaction riêng; GET lỗi không đẩy pancake_synced_at.
+     *
+     * @return số đơn đã ghi trạng thái
      */
-    public void syncOrdersFromPancakeHourly(int batchSize) {
+    public int syncOrdersFromPancakeHourly() {
         List<String> hourlyNames = PancakeOrderStatus.hourlySyncDebaseValues();
         List<Integer> hourlyCodes = PancakeOrderStatus.hourlySyncPancakeCodes();
         if (CollectionUtils.isEmpty(hourlyNames) || CollectionUtils.isEmpty(hourlyCodes)) {
             log.error("Pancake hourly sync aborted: empty hourly name/code lists from enum");
-            return;
+            return 0;
         }
-        List<Order> orders = orderRepository.findOrdersForPancakeHourlySync(hourlyNames, hourlyCodes, batchSize);
+        List<Order> orders = orderRepository.findOrdersForPancakeHourlySync(hourlyNames, hourlyCodes);
         if (CollectionUtils.isEmpty(orders)) {
             log.info("Pancake hourly sync: no orders due for refresh");
-            return;
+            return 0;
         }
         int synced = syncOrdersBatch(orders, true);
         log.info("Pancake hourly sync: refreshed {} / {} orders", synced, orders.size());
+        return synced;
     }
 
     /**

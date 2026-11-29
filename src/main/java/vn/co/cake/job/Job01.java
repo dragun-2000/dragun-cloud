@@ -28,10 +28,10 @@ public class Job01 {
         this.pancakePosService = pancakePosService;
     }
 
-   @Scheduled(cron = "0 * * * * ?")
+    @Scheduled(cron = "0 * * * * ?")
     public void updateDiscountIfNeeded() {
         LocalDate currentDate = LocalDate.now();
-        
+
         Voucher voucher = voucherRepository.findFirstByCodeAndDeletedIsFalse("DISCOUNT_PRICE");
         if (voucher == null) {
             return;
@@ -40,14 +40,16 @@ public class Job01 {
 
         LocalDate startDate = voucher.getStartDate();
         LocalDate endDate = voucher.getEndDate();
-        if (startDate == null || endDate == null) return;
+        if (startDate == null || endDate == null) {
+            return;
+        }
 
-        // Kiểm tra nếu ngày hiện tại nằm ngoài khoảng thời gian discount
+        // Ngoài thời gian chiến dịch admin đặt ở AM003 thì gỡ giảm giá sản phẩm.
         if (currentDate.isBefore(startDate) || currentDate.isAfter(endDate)) {
             productService.resetProductDiscountPrice();
         }
     }
-    
+
    @Scheduled(cron = "0 0 5 * * ?")
     public void syncPancakeData() {
         log.info("*** Start syncProducts ***");

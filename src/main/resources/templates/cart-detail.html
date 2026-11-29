@@ -22,11 +22,11 @@
           <ul>
             <li>
               <span class="order-label">PRODUCT</span>
-              <span id="total-bill-temp" class="order-text" th:text="${totalPrice} + VND"></span>
+              <span id="total-bill-temp" class="order-text" th:text="${totalPriceDisplay + 'VND'}"></span>
             </li>
             <li class="order-total">
               <span class="order-label">SUBTOTAL</span>
-              <span id="total-bill" class="order-text" th:text="${totalPrice} + VND"></span>
+              <span id="total-bill" class="order-text" th:text="${totalPriceDisplay + 'VND'}"></span>
             </li>
           </ul>
         </div>

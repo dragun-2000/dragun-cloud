@@ -69,6 +69,9 @@ function requireSelectionsMobile() {
 // ====================================== PC Thread =========================================
 
 document.addEventListener('DOMContentLoaded', () => {
+    preparePriceBlocks();
+    captureProductPrices();
+    showVariationPrice(null, null, null);
     const colorButtons = document.querySelectorAll('.color-button');
     const sizeButtons = document.querySelectorAll('.size-button');
     const typeButtons = document.querySelectorAll('.type-button');
@@ -100,6 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => {
                 onColorClick(button.innerText);
             }, 100);
+            showVariationPrice(selectedColor, selectedSize, selectedType);
         });
     });
 
@@ -122,6 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         colorImage.src = matchingVariations[0].image;
                     }
                 }
+                showVariationPrice(selectedColor, selectedSize, selectedType);
             }, 100);
         });
     });
@@ -144,6 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 colorImageWrapper.style.display = 'block';
                 colorImage.src = matching[0].image;
             }
+            showVariationPrice(selectedColor, selectedSize, selectedType);
         });
     });
 
@@ -304,6 +310,181 @@ function onColorClick(color) {
 
 // ===================== Thêm vào giỏ (desktop + mobile dùng chung, giỏ nằm trên server) =====================
 
+function variationPriceIsValid(variation) {
+    return variation && Number(variation.retailPrice) > 0 && Number(variation.finalPrice) > 0;
+}
+
+function formatVariationMoney(amount) {
+    return Number(amount).toLocaleString('en-US') + 'VND';
+}
+
+function variationDiscountPercent(variation) {
+    const list = Number(variation.retailPrice);
+    const sell = Number(variation.finalPrice);
+    if (!(list > 0) || !(sell > 0) || sell >= list) {
+        return 0;
+    }
+    const stored = Number(variation.discount);
+    if (!isNaN(stored) && stored > 0) {
+        return Math.round(stored);
+    }
+    return Math.round((list - sell) * 100 / list);
+}
+
+let productPriceSnapshot = [];
+
+function productDiscountPercent() {
+    const listInput = document.getElementById('product-price');
+    const sellInput = document.getElementById('final-price');
+    const list = listInput ? Number(listInput.value) : 0;
+    const sell = sellInput ? Number(sellInput.value) : 0;
+    if (!(list > 0) || !(sell > 0) || sell >= list) {
+        return 0;
+    }
+    return Math.round((list - sell) * 100 / list);
+}
+
+function ensureDiscountBadge(block) {
+    const existing = block.querySelector('.js-discount-badge');
+    if (existing) {
+        return existing;
+    }
+    const sale = block.querySelector('.js-sale-price');
+    const list = block.querySelector('.js-list-price');
+    if (!sale) {
+        return null;
+    }
+    let row = block.querySelector('.pro-price');
+    if (!row) {
+        row = document.createElement('div');
+        row.className = 'pro-price';
+        block.insertBefore(row, list || sale);
+        if (list) {
+            row.appendChild(list);
+        }
+        row.appendChild(sale);
+    }
+    const badge = document.createElement('span');
+    badge.className = 'discount-badge js-discount-badge';
+    badge.style.display = 'none';
+    row.appendChild(badge);
+    return badge;
+}
+
+function preparePriceBlocks() {
+    const percent = productDiscountPercent();
+    document.querySelectorAll('.pro-title').forEach(function (block) {
+        const badge = ensureDiscountBadge(block);
+        if (!badge || badge.textContent) {
+            return;
+        }
+        const list = block.querySelector('.js-list-price');
+        const listHidden = list && list.style.display === 'none';
+        if (percent > 0 && !listHidden) {
+            badge.textContent = '-' + percent + '%';
+            badge.style.display = '';
+        }
+    });
+}
+
+function captureProductPrices() {
+    productPriceSnapshot = Array.from(document.querySelectorAll('.pro-title')).map(function (block) {
+        const list = block.querySelector('.js-list-price');
+        const sale = block.querySelector('.js-sale-price');
+        const amount = block.querySelector('.price');
+        const badge = block.querySelector('.js-discount-badge');
+        return {
+            list: list,
+            sale: sale,
+            amount: amount,
+            badge: badge,
+            listText: list ? list.textContent : '',
+            listDisplay: list ? list.style.display : '',
+            saleStyle: sale ? sale.getAttribute('style') : '',
+            amountText: amount ? amount.textContent : '',
+            badgeText: badge ? badge.textContent : '',
+            badgeDisplay: badge ? badge.style.display : ''
+        };
+    }).filter(function (row) { return row.amount; });
+}
+
+function paintProductPrices() {
+    productPriceSnapshot.forEach(function (row) {
+        row.amount.textContent = row.amountText;
+        if (row.sale) {
+            if (row.saleStyle) {
+                row.sale.setAttribute('style', row.saleStyle);
+            } else {
+                row.sale.removeAttribute('style');
+            }
+        }
+        if (row.list) {
+            row.list.textContent = row.listText;
+            row.list.style.display = row.listDisplay;
+        }
+        if (row.badge) {
+            row.badge.textContent = row.badgeText;
+            row.badge.style.display = row.badgeDisplay;
+        }
+    });
+}
+
+function paintDiscountBadge(row, percent) {
+    if (!row.badge) {
+        return;
+    }
+    if (percent > 0) {
+        row.badge.textContent = '-' + percent + '%';
+        row.badge.style.display = '';
+    } else {
+        row.badge.style.display = 'none';
+    }
+}
+
+function paintVariationPrices(variation) {
+    const list = Number(variation.retailPrice);
+    const sell = Number(variation.finalPrice);
+    const percent = variationDiscountPercent(variation);
+    productPriceSnapshot.forEach(function (row) {
+        row.amount.textContent = formatVariationMoney(sell);
+        if (row.sale) {
+            if (sell < list) {
+                row.sale.style.color = 'red';
+            } else {
+                row.sale.style.color = '';
+            }
+        }
+        if (row.list) {
+            if (sell < list) {
+                row.list.style.display = '';
+                row.list.textContent = formatVariationMoney(list);
+            } else {
+                row.list.style.display = 'none';
+            }
+        }
+        paintDiscountBadge(row, percent);
+    });
+}
+
+function selectedVariation(color, size, type) {
+    const useType = hasTypeOptions() && type;
+    const matches = variations.filter(v =>
+        (!color || v.color === color) && (!size || v.size === size) && (!useType || v.type === type));
+    return matches.length === 1 ? matches[0] : null;
+}
+
+function showVariationPrice(color, size, type) {
+    if (!productPriceSnapshot.length) {
+        captureProductPrices();
+    }
+    const variation = selectedVariation(color, size, type);
+    if (!variationPriceIsValid(variation)) {
+        paintProductPrices();
+        return;
+    }
+    paintVariationPrices(variation);
+}
+
 function findVariation(color, size, type) {
     if (accessory === 'true') {
         return variations[0];
@@ -410,6 +591,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => {
                 onColorClickMobile(button.innerText);
             }, 100);
+            showVariationPrice(selectedColorMobile, selectedSizeMobile, selectedTypeMobile);
         });
     });
 
@@ -433,6 +615,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         colorImage.src = matchingVariations[0].image;
                     }
                 }
+                showVariationPrice(selectedColorMobile, selectedSizeMobile, selectedTypeMobile);
             }, 100);
         });
     });
@@ -454,6 +637,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 colorImageWrapper.style.display = 'block';
                 colorImage.src = matching[0].image;
             }
+            showVariationPrice(selectedColorMobile, selectedSizeMobile, selectedTypeMobile);
         });
     });
 

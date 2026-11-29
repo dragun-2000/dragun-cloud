@@ -12,6 +12,8 @@ public class OrderItem implements Serializable {
     private String name;
     private int quantity;
     private BigDecimal price;
+    /** Giá niêm yết, chỉ để hiển thị khi có giảm. */
+    private BigDecimal listPrice;
     private String image;
     private String option;
 }

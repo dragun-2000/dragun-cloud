@@ -14,6 +14,7 @@ import vn.co.cake.entity.Variation;
 public interface VariationRepository extends JpaRepository<Variation, Long> {
     Variation findFirstByVariationId(String variationId);
     List<Variation> findAllByPancakeProductId(String pancakeProductId);
+    List<Variation> findAllByPancakeProductIdIn(List<String> pancakeProductIds);
     List<Variation> findAllByVariationIdIn(List<String> variationIds);
     List<Variation> findAllByPancakeProductIdAndColor(String productPancakeId, String color);
 

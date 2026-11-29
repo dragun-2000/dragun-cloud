@@ -94,13 +94,13 @@ class OrderServiceImplPricingTest {
     }
 
     @Test
-    void calculateItemsSubtotal_usesServerSidePriceAndTruncatesEachLine() {
+    void calculateItemsSubtotal_usesServerSidePriceAndRoundsEachLineHalfUp() {
         givenVariation("V1", "P1", 90000L, "10.5");
 
         List<OrderItem> items = Arrays.asList(item("V1", 3), item("V1", 1));
 
-        // current behavior: per-line longValue() truncation: 31.5 -> 31, 10.5 -> 10 => 41 (not 42)
-        assertEquals(BigDecimal.valueOf(41L), service.calculateItemsSubtotal(items));
+        // 10.5 × 3 = 31.5 → 32, 10.5 × 1 = 10.5 → 11
+        assertEquals(BigDecimal.valueOf(43L), service.calculateItemsSubtotal(items));
     }
 
     @Test

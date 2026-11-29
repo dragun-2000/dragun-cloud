@@ -288,7 +288,7 @@
                                         </td>
                                         <td class="centered" th:text="${variation.color}"></td>
                                         <td class="centered" th:text="${variation.size}"></td>
-                                        <td class="centered" th:text="${variation.retailPrice}"></td>
+                                        <td class="centered" th:text="${variation.retailPrice != null ? #numbers.formatInteger(variation.retailPrice, 1, 'COMMA') + 'VND' : '-'}"></td>
                                         <td class="centered" th:text="${variation.totalQuantity}"></td>
                                         <td class="centered" th:text="${variation.remainQuantity}"></td>
                                         <td class="centered" th:text="${variation.actualRemainQuantity}"></td>

@@ -6,8 +6,6 @@ import vn.co.cake.entity.OrderItem;
 import vn.co.cake.entity.PancakeProperties;
 import vn.co.cake.entity.Variation;
 import vn.co.cake.entity.Warehouse;
-import vn.co.cake.utils.OrderPricingUtil;
-
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -41,7 +39,6 @@ public class MainOrderRequest {
     public MainOrderRequest(Order order, PancakeProperties properties, Warehouse warehouse, List<OrderItem> orderItems) {
         this.bill_full_name = order.getFullName();
         this.bill_phone_number = order.getPhone();
-        this.is_free_shipping = true;
         this.received_at_shop = false;
         this.page_id = properties.getPageId();
         this.assigning_seller_id = properties.getSellerId();
@@ -51,9 +48,11 @@ public class MainOrderRequest {
         this.note_print = order.getNote();
         this.returned_reason = 0;
         this.warehouse_id = properties.getWarehouseId();
-        this.shipping_fee = order.getShippingFee().intValue();
+        int shipping = order.getShippingFee() == null ? 0 : order.getShippingFee().intValue();
+        this.shipping_fee = shipping;
+        this.is_free_shipping = shipping == 0;
         this.shop_id = Integer.parseInt(properties.getShopId());
-        this.discount = this.discount(orderItems);
+        this.discount = order.getVoucherDiscount() == null ? 0 : order.getVoucherDiscount().intValue();
         if (order.getPrepaid() != null && order.getPrepaid().signum() > 0) {
             this.prepaid = order.getPrepaid().intValue();
         }
@@ -61,10 +60,6 @@ public class MainOrderRequest {
         this.items = orderItems.stream().map(Item::new).collect(Collectors.toList());
         this.shipping_address = new ShippingAddress(order);
         this.warehouse_info = new WarehouseInfo(warehouse);
-    }
-    
-    private int discount(List<OrderItem> orderItems) {
-        return OrderPricingUtil.sumOrderDiscountAmount(orderItems);
     }
 }
 
@@ -82,7 +77,8 @@ class Item {
 
     public Item() {}
     public Item(OrderItem orderItem) {
-        this.discount_each_product = 0;
+        BigDecimal unitDiscount = orderItem.getDiscountPrice();
+        this.discount_each_product = unitDiscount == null ? 0 : unitDiscount.intValue();
         this.is_bonus_product = false;
         this.is_discount_percent = false;
         this.is_wholesale = false;

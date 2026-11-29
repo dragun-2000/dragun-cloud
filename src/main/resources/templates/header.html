@@ -306,6 +306,8 @@
       }
       .account-area > ul > li.header-cart-desktop > a.btn-cart {
         width: 26px;
+        min-width: 26px;
+        max-width: 26px;
         height: 24px;
         padding: 0;
         margin: 0 10px;
@@ -314,8 +316,10 @@
         align-items: center;
         justify-content: center;
         position: relative;
+        flex: 0 0 26px;
         background: transparent;
         border: none;
+        border-radius: 0;
         box-shadow: none;
       }
       .account-area > ul > li.header-cart-desktop > a.btn-cart:hover,
@@ -324,7 +328,11 @@
         box-shadow: none;
       }
       .account-area > ul > li.header-cart-desktop > a.btn-cart svg {
+        width: 22px;
+        height: 20px;
+        max-width: 100%;
         max-height: 100%;
+        display: block;
       }
       .account-area > ul > li.header-cart-desktop > a.btn-cart .bag-number,
       .header .headerTop-sp .cart .btn .bag-number {

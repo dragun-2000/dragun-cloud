@@ -144,7 +144,7 @@ public class VietQrWebhookService {
         Order order = orderRepository.findWithItemsAndVariationsById(orderByCode.getId())
                 .orElse(orderByCode);
 
-        BigDecimal grandTotal = order.getTotalAmount().add(order.getShippingFee());
+        BigDecimal grandTotal = BigDecimal.valueOf(vn.co.cake.payment.support.CheckoutQuote.payable(order));
         createPaymentIfAbsent(order, grandTotal, payload);
         order.setPrepaid(grandTotal);
 

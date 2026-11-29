@@ -1,7 +1,6 @@
 package vn.co.cake.payment.support;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -25,36 +24,30 @@ public class PaymentOrderTotalCalculator {
         this.voucherRepository = voucherRepository;
     }
 
-    public long calculateGrandTotalVnd(List<OrderItem> orderItems, String voucherCode) {
+    public CheckoutQuote quote(List<OrderItem> orderItems, String voucherCode) {
         BigDecimal subtotal = orderService.calculateItemsSubtotal(orderItems);
-        long discount = resolveVoucherDiscountVnd(subtotal, voucherCode);
-        int shippingFee = resolveShippingFeeVnd(subtotal.longValue());
-        return subtotal.longValue() - discount + shippingFee;
+        return CheckoutQuote.of(subtotal, voucherPercent(voucherCode), shippingFeeAmount());
+    }
+
+    public long calculateGrandTotalVnd(List<OrderItem> orderItems, String voucherCode) {
+        return quote(orderItems, voucherCode).getPayable();
     }
 
     public boolean isCodAllowed(List<OrderItem> orderItems, String voucherCode) {
         return calculateGrandTotalVnd(orderItems, voucherCode) <= PaymentConstants.COD_MAX_ORDER_TOTAL_VND;
     }
 
-    private long resolveVoucherDiscountVnd(BigDecimal subtotal, String voucherCode) {
+    private Integer voucherPercent(String voucherCode) {
         if (!StringUtils.hasText(voucherCode)) {
-            return 0L;
+            return null;
         }
         Voucher voucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(voucherCode.trim());
-        if (voucher == null || voucher.getDiscountPercent() == null || voucher.getDiscountPercent() <= 0) {
-            return 0L;
-        }
-        return subtotal.multiply(BigDecimal.valueOf(voucher.getDiscountPercent()))
-                .divide(BigDecimal.valueOf(100), 0, RoundingMode.FLOOR)
-                .longValue();
+        return voucher == null ? null : voucher.getDiscountPercent();
     }
 
-    private int resolveShippingFeeVnd(long subtotalVnd) {
+    private Integer shippingFeeAmount() {
         Voucher shippingFeeVoucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(
                 OrderConstants.VOUCHER_SHIPPING_FEE);
-        if (shippingFeeVoucher != null && subtotalVnd < OrderConstants.FREE_SHIPPING_THRESHOLD) {
-            return shippingFeeVoucher.getShippingFee();
-        }
-        return 0;
+        return shippingFeeVoucher == null ? null : shippingFeeVoucher.getShippingFee();
     }
 }

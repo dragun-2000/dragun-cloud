@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import vn.co.cake.entity.OrderItem;
 import vn.co.cake.entity.Product;
 import vn.co.cake.entity.Variation;
+import vn.co.cake.payment.support.CheckoutQuote;
 
 class OrderPricingUtilTest {
 
@@ -36,6 +37,39 @@ class OrderPricingUtilTest {
         item.setFinalPrice(finalPrice == null ? null : new BigDecimal(finalPrice));
         item.setDiscountPrice(discountPrice == null ? null : new BigDecimal(discountPrice));
         return item;
+    }
+
+    @Test
+    void twoSizesOfOneProductSellAtTheirOwnPercents() {
+        Variation small = variation(100000L);
+        small.setDiscount(new BigDecimal("4"));
+        OrderPricingUtil.applyVariationPrice(small);
+        Variation medium = variation(100000L);
+        medium.setDiscount(new BigDecimal("10"));
+        OrderPricingUtil.applyVariationPrice(medium);
+        Product shared = product("100000", "96000");
+
+        assertEquals(new BigDecimal("96000"), OrderPricingUtil.resolveSellingUnitPrice(shared, small));
+        assertEquals(new BigDecimal("90000"), OrderPricingUtil.resolveSellingUnitPrice(shared, medium));
+        assertEquals(new BigDecimal("100000"), OrderPricingUtil.resolveListUnitPrice(shared, small));
+        assertEquals(new BigDecimal("4000"), OrderPricingUtil.resolveUnitDiscount(shared, small));
+        BigDecimal merchandise = OrderPricingUtil.resolveSellingUnitPrice(shared, small)
+                .add(OrderPricingUtil.resolveSellingUnitPrice(shared, medium));
+        assertEquals(new BigDecimal("186000"), merchandise);
+        assertEquals(216000L, CheckoutQuote.of(merchandise, null, 30000).getPayable());
+    }
+
+    @Test
+    void missingRetailPriceKeepsTheCurrentProductPrice() {
+        Variation blank = new Variation();
+        blank.setDiscount(new BigDecimal("10"));
+        OrderPricingUtil.applyVariationPrice(blank);
+
+        assertEquals(null, blank.getFinalPrice());
+        assertEquals(new BigDecimal("96000"),
+                OrderPricingUtil.resolveSellingUnitPrice(product("100000", "96000"), blank));
+        assertEquals(new BigDecimal("100000"),
+                OrderPricingUtil.resolveListUnitPrice(product("100000", "96000"), blank));
     }
 
     @Test

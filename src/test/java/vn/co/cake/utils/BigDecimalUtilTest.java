@@ -13,9 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Characterization tests for {@link BigDecimalUtil}.
- * formatMoney uses DecimalFormat with the default FORMAT locale, so the default locale is pinned to
- * Locale.US in {@link #setUp()} and restored in {@link #tearDown()}.
+ * formatMoney luôn dùng dấu phẩy của Locale.US và làm tròn HALF_UP, không phụ thuộc locale máy.
  */
 class BigDecimalUtilTest {
 
@@ -33,23 +31,22 @@ class BigDecimalUtilTest {
     }
 
     @Test
-    void formatMoneyOverloadsUseGroupingAndHalfEvenRounding() {
+    void formatMoneyUsesUsGroupingAndHalfUp() {
         assertEquals("1,234,567", BigDecimalUtil.formatMoney(1234567));
         assertEquals("0", BigDecimalUtil.formatMoney(0));
         assertEquals("-1,000", BigDecimalUtil.formatMoney(-1000));
         assertEquals("999", BigDecimalUtil.formatMoney("999"));
         assertEquals("150,000", BigDecimalUtil.formatMoney("150000"));
         assertEquals("1,234,567", BigDecimalUtil.formatMoney(new BigDecimal("1234567.00")));
-        // current behavior: fractions are dropped using HALF_EVEN rounding
-        assertEquals("1,234", BigDecimalUtil.formatMoney(new BigDecimal("1234.5")));
+        assertEquals("1,235", BigDecimalUtil.formatMoney(new BigDecimal("1234.5")));
         assertEquals("1,236", BigDecimalUtil.formatMoney(new BigDecimal("1235.5")));
+        assertEquals("142,500", BigDecimalUtil.formatMoney(new BigDecimal("142500.00")));
     }
 
     @Test
-    void formatMoneyDependsOnDefaultLocale() {
+    void formatMoneyIgnoresDefaultLocale() {
         Locale.setDefault(Locale.GERMANY);
-        // current behavior: grouping separator follows the JVM default locale
-        assertEquals("1.234.567", BigDecimalUtil.formatMoney(1234567));
+        assertEquals("1,234,567", BigDecimalUtil.formatMoney(1234567));
     }
 
     @Test

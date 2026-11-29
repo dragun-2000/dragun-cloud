@@ -154,11 +154,11 @@
             <ul>
               <li>
                 <span class="delivery-span">Tạm tính</span>
-                <span class="delivery-span temp-price" name="amountDiscount" th:text="${totalPriceDisplay + ' VND'}"></span>
+                <span class="delivery-span temp-price" name="amountDiscount" th:text="${totalPriceDisplay + 'VND'}"></span>
               </li>
               <li>
                 <span class="delivery-span">Phí vận chuyển</span>
-                <span class="delivery-span shipping-price" th:text="${shippingFee + ' VND'}">35.000 VND</span>
+                <span class="delivery-span shipping-price" th:text="${#numbers.formatInteger(shippingFee, 1, 'COMMA') + 'VND'}">35,000VND</span>
               </li>
               <li>
                 <span class="delivery-span">Mã giảm giá (nếu có)</span>
@@ -166,7 +166,7 @@
               </li>
               <li>
                 <span class="delivery-span">Tổng cộng</span>
-                <span id="final-price" class="delivery-span delivery-spanTotal" name="amount" th:text="${totalPriceDisplayFinal + ' VND'}"></span>
+                <span id="final-price" class="delivery-span delivery-spanTotal" name="amount" th:text="${totalPriceDisplayFinal + 'VND'}"></span>
               </li>
             </ul>
             <div class="discount">
@@ -276,7 +276,7 @@
                   Không hiển thị được mã QR. Vui lòng dùng nút mở trang VietQR bên dưới.
               </p>
               <p><strong>Mã đơn:</strong> <span id="vietqr-popup-order-id"></span></p>
-              <p><strong>Số tiền:</strong> <span id="vietqr-popup-amount"></span> VND</p>
+              <p><strong>Số tiền:</strong> <span id="vietqr-popup-amount"></span></p>
               <p><strong>Nội dung CK:</strong> <span id="vietqr-popup-content"></span></p>
               <div id="vietqr-countdown-row" class="vietqr-countdown-row">
                   <span class="vietqr-countdown-label">Giao Dịch Hết Hạn Sau</span>

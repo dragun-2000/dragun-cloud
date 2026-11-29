@@ -40,12 +40,20 @@
                   <div class="col-lg-7">
                     <select class="selectpicker form-control" title="" data-style="select-with-transition btn-white" th:field="*{status}">
                       <option value="">Tất Cả</option>
+                      <option value="0">Mới</option>
+                      <option value="1">Đã xác nhận</option>
+                      <option value="8">Đang đóng hàng</option>
+                      <option value="9">Chờ chuyển hàng</option>
+                      <option value="2">Đã gửi hàng</option>
+                      <option value="3">Đã nhận</option>
+                      <option value="7">Đang hoàn</option>
+                      <option value="11">Chờ hàng</option>
+                      <option value="6">Đã hủy</option>
                       <option value="AWAITING_PAYMENT">Chờ thanh toán</option>
                       <option value="PENDING_SYNC">Chờ đồng bộ Pancake</option>
                       <option value="NEW">Đã đồng bộ Pancake</option>
                       <option value="SYNC_FAIL">Đồng bộ Pancake thất bại</option>
                       <option value="PAYMENT_RECEIVED_UNFULFILLABLE">Đã nhận tiền - cần xử lý tồn kho</option>
-                      <option value="CANCELLED">Đã hủy</option>
                     </select>
                   </div>
                 </div>
@@ -103,6 +111,7 @@
 
             <div class="text-center mt-4">
               <button type="submit" class="btn custom-btn-info mw-150 search">TÌM KIẾM</button>
+              <button type="button" class="btn custom-btn-info search ml-2" id="sync-order-status">Đồng bộ trạng thái</button>
             </div>
           </form>
         </div>
@@ -127,7 +136,10 @@
                     <th scope="col" class="border-1 font-weight-bold">Phương Thức Thanh Toán</th>
                     <th scope="col" class="border-1 font-weight-bold">Đơn Vị Vận Chuyển</th>
                     <th scope="col" class="border-1 font-weight-bold">Mã Giảm Giá</th>
-                    <th scope="col" class="border-1 font-weight-bold">Tổng Tiền</th>
+                    <th scope="col" class="border-1 font-weight-bold">Tiền hàng</th>
+                    <th scope="col" class="border-1 font-weight-bold">Voucher</th>
+                    <th scope="col" class="border-1 font-weight-bold">Phí ship</th>
+                    <th scope="col" class="border-1 font-weight-bold">Khách phải trả</th>
                   </tr>
                   </thead>
                   <tbody>
@@ -144,7 +156,10 @@
                     <td class="text-center" th:text="${order.paymentMethod}"></td>
                     <td class="text-center" th:text="${order.shippingPartner}"></td>
                     <td class="text-center" th:text="${order.voucher}"></td>
-                    <td class="text-center" th:text="${order.totalAmount}"></td>
+                    <td class="text-center" th:text="${order.totalAmount != null ? #numbers.formatInteger(order.totalAmount, 1, 'COMMA') + 'VND' : '-'}"></td>
+                    <td class="text-center" th:text="${order.voucherDiscount != null ? #numbers.formatInteger(order.voucherDiscount, 1, 'COMMA') + 'VND' : '0VND'}"></td>
+                    <td class="text-center" th:text="${order.shippingFee != null ? #numbers.formatInteger(order.shippingFee, 1, 'COMMA') + 'VND' : '0VND'}"></td>
+                    <td class="text-center" th:text="${#numbers.formatInteger(order.payable, 1, 'COMMA') + 'VND'}"></td>
                   </tr>
                   <tr th:if="${totalRecord == 0}">
                       <td colspan="14">
@@ -183,6 +198,25 @@
 
         $(document).ready(function(){
           $('[data-toggle="tooltip"]').tooltip();
+        });
+
+        $('#sync-order-status').on('click', function () {
+            var button = $(this);
+            button.prop('disabled', true);
+            $.ajax({
+                type: 'POST',
+                url: '/AM/AM002/sync-status',
+                headers: {"X-CSRF-TOKEN": $("input[name='_csrf']").val()},
+                success: function (data) {
+                    var synced = data && data.synced != null ? data.synced : 0;
+                    alert('Đã đồng bộ ' + synced + ' đơn.');
+                    window.location.reload();
+                },
+                error: function () {
+                    button.prop('disabled', false);
+                    alert('Đồng bộ trạng thái thất bại.');
+                }
+            });
         });
     </script>
 </div>

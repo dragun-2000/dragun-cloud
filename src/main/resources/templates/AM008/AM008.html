@@ -108,6 +108,7 @@
                     <th scope="col" class="border-1 font-weight-bold">Giá Gốc</th>
                     <th scope="col" class="border-1 font-weight-bold">Giảm Giá (%)</th>
                     <th scope="col" class="border-1 font-weight-bold">Giá Sau Giảm</th>
+                    <th scope="col" class="border-1 font-weight-bold">Chi Tiết</th>
                   </tr>
                   </thead>
                   <tbody>
@@ -117,12 +118,15 @@
                     </td>
                     <td th:text="${product.code}"></td>
                     <td class="text-left" th:text="${product.name}"></td>
-                    <td class="text-right" th:text="${product.price}"></td>
-                    <td class="text-center" th:text="${product.discount != null ? product.discount : 0}"></td>
-                    <td class="text-right" th:text="${product.finalPrice != null ? product.finalPrice : product.price}"></td>
+                    <td class="text-right" th:text="${product.price != null ? #numbers.formatInteger(product.price, 1, 'COMMA') + 'VND' : '-'}"></td>
+                    <td class="text-center" th:text="${product.discount != null ? #numbers.formatInteger(product.discount, 1, 'NONE') : 0}"></td>
+                    <td class="text-right" th:text="${(product.finalPrice != null ? product.finalPrice : product.price) != null ? #numbers.formatInteger(product.finalPrice != null ? product.finalPrice : product.price, 1, 'COMMA') + 'VND' : '-'}"></td>
+                    <td>
+                      <a th:href="@{'/AM/AM008-01/' + ${product.id}}">Chi tiết</a>
+                    </td>
                   </tr>
                   <tr th:if="${totalRecord == 0}">
-                      <td colspan="6"><span>Không có sản phẩm nào</span></td>
+                      <td colspan="7"><span>Không có sản phẩm nào</span></td>
                   </tr>
                   </tbody>
                 </table>

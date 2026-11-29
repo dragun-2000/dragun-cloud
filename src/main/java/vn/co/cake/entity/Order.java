@@ -34,6 +34,9 @@ public class Order extends BaseEntity {
 
     private BigDecimal totalAmount;
     private BigDecimal shippingFee;
+    /** Tiền mã giảm giá đã trừ trên đơn. Null trên đơn cũ nghĩa là 0. */
+    @Column(name = "voucher_discount")
+    private BigDecimal voucherDiscount;
     private BigDecimal prepaid;
     private String status;
     @Column(name = "pancake_status_name", length = 255)

@@ -1,7 +1,11 @@
 package vn.co.cake.controller.AM002;
 
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import vn.co.cake.common.RequestPathConst;
 import vn.co.cake.common.ScreenPathConst;
 import vn.co.cake.controller.BaseController;
@@ -11,6 +15,7 @@ import vn.co.cake.request.SearchRequest;
 import vn.co.cake.security.admin.AdminLoginInfo;
 import vn.co.cake.service.AccountService;
 import vn.co.cake.service.OrderService;
+import vn.co.cake.service.external.PancakePosService;
 import vn.co.cake.utils.PageUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -39,10 +44,13 @@ public class AM002Controller extends BaseController {
 
     private final AccountService accountService;
     private final OrderService orderService;
+    private final PancakePosService pancakePosService;
 
-    public AM002Controller(AccountService accountService, OrderService orderService) {
+    public AM002Controller(AccountService accountService, OrderService orderService,
+                           PancakePosService pancakePosService) {
         this.accountService = accountService;
         this.orderService = orderService;
+        this.pancakePosService = pancakePosService;
     }
 
     @GetMapping(RequestPathConst.AM002)
@@ -93,6 +101,18 @@ public class AM002Controller extends BaseController {
 
         addSideMenu(model, RequestPathConst.AM002);
         return ScreenPathConst.AM002_01_SCREEN;
+    }
+
+    @PostMapping(RequestPathConst.AM002_SYNC_STATUS)
+    @ResponseBody
+    public ResponseEntity<Map<String, Integer>> syncOrderStatus(HttpSession session) {
+        if (getLoginInfoAdmin(session) == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        int synced = pancakePosService.syncOrdersFromPancakeHourly();
+        Map<String, Integer> body = new HashMap<>();
+        body.put("synced", synced);
+        return ResponseEntity.ok(body);
     }
 
     private Map<String, Object> settingCondition(SearchRequest searchForm) {

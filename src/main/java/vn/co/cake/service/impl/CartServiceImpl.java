@@ -245,6 +245,7 @@ public class CartServiceImpl implements CartService {
             item.setName(variation.getName());
             item.setQuantity(line.getQuantity());
             item.setPrice(OrderPricingUtil.resolveSellingUnitPrice(product, variation));
+            item.setListPrice(OrderPricingUtil.resolveListUnitPrice(product, variation));
             item.setImage(StringUtils.isNotEmpty(product.getImage()) ? product.getImage() : variation.getImage());
             item.setOption(buildOption(variation));
             result.add(item);

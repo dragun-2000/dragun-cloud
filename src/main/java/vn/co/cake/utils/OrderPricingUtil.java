@@ -1,6 +1,7 @@
 package vn.co.cake.utils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 import vn.co.cake.entity.OrderItem;
@@ -15,10 +16,53 @@ public final class OrderPricingUtil {
     private OrderPricingUtil() {
     }
 
+    private static boolean hasValidVariationPrice(Variation variation) {
+        return variation != null
+                && variation.getRetailPrice() != null
+                && variation.getRetailPrice() > 0
+                && variation.getFinalPrice() != null
+                && variation.getFinalPrice().compareTo(BigDecimal.ZERO) > 0;
+    }
+
     /**
-     * Đơn giá khách phải trả: {@code product.finalPrice} → {@code product.price} → {@code variation.retailPrice}.
+     * Ghi tiền giảm và giá bán của variation từ {@code retailPrice} và {@code discount}.
+     * Giá niêm yết trống hoặc không dương thì xóa giá bán để lúc đọc dùng giá product.
+     */
+    public static void applyVariationPrice(Variation variation) {
+        if (variation == null) {
+            return;
+        }
+        Long retail = variation.getRetailPrice();
+        if (retail == null || retail <= 0) {
+            variation.setDiscountPrice(null);
+            variation.setFinalPrice(null);
+            return;
+        }
+        BigDecimal list = BigDecimal.valueOf(retail);
+        BigDecimal percent = variation.getDiscount() == null ? BigDecimal.ZERO : variation.getDiscount();
+        BigDecimal discountAmount = BigDecimal.ZERO;
+        BigDecimal selling = list;
+        if (percent.compareTo(BigDecimal.ZERO) > 0) {
+            discountAmount = list.multiply(percent).divide(new BigDecimal("100"), RoundingMode.HALF_UP);
+            selling = list.subtract(discountAmount);
+        }
+        if (selling.compareTo(BigDecimal.ZERO) <= 0) {
+            variation.setDiscountPrice(null);
+            variation.setFinalPrice(null);
+            return;
+        }
+        variation.setDiscountPrice(discountAmount);
+        variation.setFinalPrice(selling);
+    }
+
+    /**
+     * Đơn giá khách phải trả. Variation có giá niêm yết và giá bán dương thì dùng giá đó,
+     * không thì {@code product.finalPrice} → {@code product.price} → {@code variation.retailPrice}.
      */
     public static BigDecimal resolveSellingUnitPrice(Product product, Variation variation) {
+        if (hasValidVariationPrice(variation)) {
+            return variation.getFinalPrice();
+        }
         if (product != null && product.getFinalPrice() != null
                 && product.getFinalPrice().compareTo(BigDecimal.ZERO) > 0) {
             return product.getFinalPrice();
@@ -35,6 +79,9 @@ public final class OrderPricingUtil {
 
     /** Giá gốc / niêm yết (hiển thị, không dùng để tính tổng thanh toán). */
     public static BigDecimal resolveListUnitPrice(Product product, Variation variation) {
+        if (hasValidVariationPrice(variation)) {
+            return BigDecimal.valueOf(variation.getRetailPrice());
+        }
         if (product != null && product.getPrice() != null
                 && product.getPrice().compareTo(BigDecimal.ZERO) > 0) {
             return product.getPrice();

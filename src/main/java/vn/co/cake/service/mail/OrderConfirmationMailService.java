@@ -129,7 +129,8 @@ public class OrderConfirmationMailService {
 
         BigDecimal subtotal = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
         BigDecimal shipping = order.getShippingFee() != null ? order.getShippingFee() : BigDecimal.ZERO;
-        BigDecimal grand = subtotal.add(shipping);
+        BigDecimal voucher = order.getVoucherDiscount() == null ? BigDecimal.ZERO : order.getVoucherDiscount();
+        BigDecimal grand = BigDecimal.valueOf(vn.co.cake.payment.support.CheckoutQuote.payable(order));
 
         PaymentSummary paymentSummary = resolvePaymentSummary(order.getPaymentMethod(), order.getPrepaid(), grand);
 
@@ -145,6 +146,7 @@ public class OrderConfirmationMailService {
                 .email(order.getEmail())
                 .note(StringUtils.trimToNull(order.getNote()))
                 .subtotalDisplay(BigDecimalUtil.formatMoney(subtotal))
+                .voucherDiscountDisplay(voucher.signum() > 0 ? BigDecimalUtil.formatMoney(voucher) : null)
                 .shippingFeeDisplay(BigDecimalUtil.formatMoney(shipping))
                 .grandTotalDisplay(BigDecimalUtil.formatMoney(grand))
                 .paymentStatusLabel(paymentSummary.statusLabel)
@@ -184,16 +186,16 @@ public class OrderConfirmationMailService {
             boolean fullyPaid = remaining.compareTo(BigDecimal.ZERO) == 0;
             String status = fullyPaid ? "Đã thanh toán" : "Đã thanh toán một phần";
             String summary = fullyPaid
-                    ? String.format("Đơn hàng đã được thanh toán đủ %s VND qua %s. Cảm ơn bạn!",
+                    ? String.format("Đơn hàng đã được thanh toán đủ %sVND qua %s. Cảm ơn bạn!",
                             BigDecimalUtil.formatMoney(paid), onlineChannel)
-                    : String.format("Đơn hàng đã thanh toán %s VND qua %s. Số tiền còn lại: %s VND.",
+                    : String.format("Đơn hàng đã thanh toán %sVND qua %s. Số tiền còn lại: %sVND.",
                             BigDecimalUtil.formatMoney(paid), onlineChannel, BigDecimalUtil.formatMoney(remaining));
             return new PaymentSummary(status, paid, remaining, summary, true, fullyPaid);
         }
 
         if (cod) {
             String summary = String.format(
-                    "Đơn hàng chưa thanh toán. Bạn vui lòng thanh toán %s VND khi nhận hàng (COD).",
+                    "Đơn hàng chưa thanh toán. Bạn vui lòng thanh toán %sVND khi nhận hàng (COD).",
                     BigDecimalUtil.formatMoney(safeGrand));
             return new PaymentSummary("Chưa thanh toán", BigDecimal.ZERO, safeGrand, summary, false, false);
         }
@@ -207,7 +209,7 @@ public class OrderConfirmationMailService {
         String status = fullyPaid ? "Đã thanh toán" : (fallbackPaid.compareTo(BigDecimal.ZERO) > 0
                 ? "Đã thanh toán một phần" : "Chưa thanh toán");
         return new PaymentSummary(status, fallbackPaid, remaining,
-                String.format("Tổng đơn %s VND. Đã thanh toán %s VND, còn lại %s VND.",
+                String.format("Tổng đơn %sVND. Đã thanh toán %sVND, còn lại %sVND.",
                         BigDecimalUtil.formatMoney(safeGrand),
                         BigDecimalUtil.formatMoney(fallbackPaid),
                         BigDecimalUtil.formatMoney(remaining)),
@@ -275,14 +277,17 @@ public class OrderConfirmationMailService {
                 sb.append(" (").append(line.getOption()).append(")");
             }
             sb.append(" x").append(line.getQuantity());
-            sb.append(" — ").append(line.getLineTotalDisplay()).append(" VND\n");
+            sb.append(" — ").append(line.getLineTotalDisplay()).append("VND\n");
         }
-        sb.append("\nTạm tính: ").append(model.getSubtotalDisplay()).append(" VND\n");
-        sb.append("Phí vận chuyển: ").append(model.getShippingFeeDisplay()).append(" VND\n");
-        sb.append("Tổng cộng: ").append(model.getGrandTotalDisplay()).append(" VND\n");
+        sb.append("\nTạm tính: ").append(model.getSubtotalDisplay()).append("VND\n");
+        if (StringUtils.isNotBlank(model.getVoucherDiscountDisplay())) {
+            sb.append("Mã giảm giá: -").append(model.getVoucherDiscountDisplay()).append("VND\n");
+        }
+        sb.append("Phí vận chuyển: ").append(model.getShippingFeeDisplay()).append("VND\n");
+        sb.append("Tổng cộng: ").append(model.getGrandTotalDisplay()).append("VND\n");
         sb.append("Trạng thái: ").append(model.getPaymentStatusLabel()).append("\n");
-        sb.append("Đã thanh toán: ").append(model.getPaidAmountDisplay()).append(" VND\n");
-        sb.append("Còn lại: ").append(model.getRemainingAmountDisplay()).append(" VND\n");
+        sb.append("Đã thanh toán: ").append(model.getPaidAmountDisplay()).append("VND\n");
+        sb.append("Còn lại: ").append(model.getRemainingAmountDisplay()).append("VND\n");
         sb.append(model.getPaymentSummary()).append("\n\n");
         sb.append("Xem đơn: ").append(model.getOrderHistoryUrl()).append("\n");
         sb.append("DEBASE.VN — ").append(model.getStoreUrl()).append("\n");

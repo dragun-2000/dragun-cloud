@@ -20,6 +20,8 @@ import vn.co.cake.entity.Voucher;
 import vn.co.cake.entity.Ward;
 import vn.co.cake.enums.OrderStatus;
 import vn.co.cake.exception.CommonServletException;
+import vn.co.cake.exception.PriceChangedException;
+import vn.co.cake.payment.support.CheckoutQuote;
 import vn.co.cake.payment.repository.InventoryReservationRepository;
 import vn.co.cake.repository.AccountRepository;
 import vn.co.cake.repository.CartRepository;
@@ -40,6 +42,7 @@ import vn.co.cake.utils.OrderPricingUtil;
 import vn.co.cake.utils.StringUtil;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -107,11 +110,12 @@ public class OrderServiceImpl implements OrderService {
     public BigDecimal calculateGrandTotal(List<vn.co.cake.dto.OrderItem> newOrderItems) {
         BigDecimal totalPriceOrder = calculateItemsSubtotal(newOrderItems);
         Voucher shippingFee = voucherRepository.findFirstByCodeAndDeletedIsFalse(OrderConstants.VOUCHER_SHIPPING_FEE);
+        long merchandise = CheckoutQuote.of(totalPriceOrder, null, 0).getMerchandise();
         int fee = 0;
-        if (shippingFee != null && totalPriceOrder.longValue() < OrderConstants.FREE_SHIPPING_THRESHOLD) {
+        if (shippingFee != null && merchandise < OrderConstants.FREE_SHIPPING_THRESHOLD) {
             fee = shippingFee.getShippingFee();
         }
-        return totalPriceOrder.add(BigDecimal.valueOf(fee));
+        return BigDecimal.valueOf(CheckoutQuote.of(totalPriceOrder, null, fee).getPayable());
     }
 
     @Override
@@ -187,7 +191,7 @@ public class OrderServiceImpl implements OrderService {
                 throw new CommonServletException(String.format("Sản phẩm [%s] đã bán hết! Vui lòng xóa khỏi giỏ hàng và thử lại", variation.getName()));
             }
 
-            Product product = productRepository.findFirstByProductPancakeId(variation.getPancakeProductId());
+            Product product = productRepository.findFirstByProductPancakeIdAndDeletedIsFalse(variation.getPancakeProductId());
             if (Objects.isNull(product)) {
                 throw new CommonServletException("Sản phẩm không tồn tại trong hệ thống!");
             }
@@ -202,20 +206,18 @@ public class OrderServiceImpl implements OrderService {
             orderItems.add(orderItem);
         }
 
-        // 2) Ghi đơn + items.
-        long discountPrice = 0;
-        Voucher shippingFeeVoucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(OrderConstants.VOUCHER_SHIPPING_FEE);
-        int fee = 0;
-        BigDecimal totalPriceOrder = calculateItemsSubtotal(itemOrders);
-        if (shippingFeeVoucher != null && totalPriceOrder.longValue() < OrderConstants.FREE_SHIPPING_THRESHOLD) {
-            fee = shippingFeeVoucher.getShippingFee();
+        // 2) Ghi đơn + items. Tiền hàng là tổng giá bán; voucher và ship nằm riêng.
+        CheckoutQuote quote = CheckoutQuote.of(calculateItemsSubtotal(itemOrders), voucherPercent(request), shippingFeeAmount());
+        if (request.getMerchandise() != null && request.getMerchandise() != quote.getMerchandise()) {
+            throw new PriceChangedException();
         }
         order.setAccount(account);
         order.setPaymentMethod(request.getPaymentMethod());
         order.setStatus(OrderStatus.NEW.getValue());
         order.setShippingAddress(this.getAddressShipping(request));
-        order.setTotalAmount(totalPriceOrder.subtract(BigDecimal.valueOf(discountPrice)));
-        order.setShippingFee(BigDecimal.valueOf(fee));
+        order.setTotalAmount(BigDecimal.valueOf(quote.getMerchandise()));
+        order.setVoucherDiscount(BigDecimal.valueOf(quote.getVoucherDiscount()));
+        order.setShippingFee(BigDecimal.valueOf(quote.getShippingFee()));
 
         order.setFullName(request.getFullName());
         order.setEmail(request.getEmail());
@@ -262,6 +264,19 @@ public class OrderServiceImpl implements OrderService {
         orderRepository.save(order);
     }
 
+    private Integer voucherPercent(OrderDetailRequest request) {
+        if (request == null || StringUtils.isBlank(request.getVoucher())) {
+            return null;
+        }
+        Voucher voucher = voucherRepository.findFirstByCodeAndDeletedIsFalse(request.getVoucher().trim());
+        return voucher == null ? null : voucher.getDiscountPercent();
+    }
+
+    private Integer shippingFeeAmount() {
+        Voucher shippingFee = voucherRepository.findFirstByCodeAndDeletedIsFalse(OrderConstants.VOUCHER_SHIPPING_FEE);
+        return shippingFee == null ? null : shippingFee.getShippingFee();
+    }
+
     private BigDecimal getTotalPriceOrder(List<vn.co.cake.dto.OrderItem> orderItems, long discountPrice) {
         if (CollectionUtils.isEmpty(orderItems)) {
             return BigDecimal.ZERO;
@@ -288,7 +303,8 @@ public class OrderServiceImpl implements OrderService {
             }
             Product product = productRepository.findFirstByProductPancakeIdAndDeletedIsFalse(variation.getPancakeProductId());
             BigDecimal unitPrice = OrderPricingUtil.resolveSellingUnitPrice(product, variation);
-            sum += unitPrice.multiply(BigDecimal.valueOf(cartItem.getQuantity())).longValue();
+            sum += unitPrice.multiply(BigDecimal.valueOf(cartItem.getQuantity()))
+                    .setScale(0, RoundingMode.HALF_UP).longValue();
         }
         sum -= discountPrice;
         return BigDecimal.valueOf(Math.max(sum, 0));

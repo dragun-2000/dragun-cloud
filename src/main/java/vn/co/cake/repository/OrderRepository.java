@@ -30,7 +30,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, CustomOrder
     Optional<Order> findFirstByCodeAndAccountIdAndDeletedFalse(String code, Long accountId);
 
     /**
-     * Job003: poll khi name blank, name thuộc Debase hourly values, hoặc code thuộc hourly codes.
+     * Job003 và nút AM002: mọi đơn còn trạng thái giao hàng mở.
      * {@code names}/{@code codes} lấy từ {@code PancakeFulfillmentStatus} — không hardcode lệch.
      */
     @Query(
@@ -42,13 +42,11 @@ public interface OrderRepository extends JpaRepository<Order, Long>, CustomOrder
                 + "OR o.pancake_status_name IN (:names) "
                 + "OR o.pancake_status_code IN (:codes)"
                 + ") "
-                + "ORDER BY o.pancake_synced_at NULLS FIRST, o.pancake_synced_at ASC "
-                + "LIMIT :limit",
+                + "ORDER BY o.created DESC",
         nativeQuery = true
     )
     List<Order> findOrdersForPancakeHourlySync(@Param("names") List<String> names,
-                                               @Param("codes") List<Integer> codes,
-                                               @Param("limit") int limit);
+                                               @Param("codes") List<Integer> codes);
 
     @Query(
         value = "SELECT o.* " +

@@ -18,7 +18,12 @@
             <div class="pro-inner pc-only">
               <div class="pro-title">
                 <h2 class="tlt" th:text="${product.name}"></h2>
-                <p class="price-standard"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                <div class="pro-price">
+                  <del class="products-price js-list-price" th:style="${product.hasDiscount} ? '' : 'display:none'" th:text="${product.priceDisplay} + VND"></del>
+                  <p class="price-standard js-sale-price" th:style="${product.hasDiscount} ? 'color: red;' : ''"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                  <span th:if="${product.hasDiscount}" class="discount-badge js-discount-badge" th:text="|-${product.discount.intValue()}%|"></span>
+                  <span th:unless="${product.hasDiscount}" class="discount-badge js-discount-badge" style="display:none"></span>
+                </div>
               </div>
               
               <div class="pt-3 pb-2">
@@ -182,7 +187,12 @@
                 <div class="sp-only pt-3">
                   <div class="pro-title">
                     <h2 class="tlt" th:text="${product.name}"></h2>
-                    <p class="price-standard"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                    <div class="pro-price">
+                      <del class="products-price js-list-price" th:style="${product.hasDiscount} ? '' : 'display:none'" th:text="${product.priceDisplay} + VND"></del>
+                      <p class="price-standard js-sale-price" th:style="${product.hasDiscount} ? 'color: red;' : ''"><span class="price" th:text="${product.discountPriceDisplay} + VND"></span></p>
+                      <span th:if="${product.hasDiscount}" class="discount-badge js-discount-badge" th:text="|-${product.discount.intValue()}%|"></span>
+                      <span th:unless="${product.hasDiscount}" class="discount-badge js-discount-badge" style="display:none"></span>
+                    </div>
                   </div>
                   <div class="pt-3 pb-2">
                     <div class="xans-product">
@@ -1648,7 +1658,7 @@
       word-wrap: break-word;
     }
 
-    .btn {
+    .size-advice-modal .btn {
       padding: 12px 24px;
       border: none;
       border-radius: 8px;
@@ -1667,41 +1677,41 @@
       word-wrap: normal;
     }
 
-    .btn-primary {
+    .size-advice-modal .btn-primary {
       background-color: #007bff;
       color: white;
     }
 
-    .btn-primary:hover:not(:disabled) {
+    .size-advice-modal .btn-primary:hover:not(:disabled) {
       background-color: #0056b3;
       box-shadow: 0 4px 8px rgba(0, 123, 255, 0.3);
       transform: translateY(-1px);
     }
 
-    .btn-primary:active:not(:disabled) {
+    .size-advice-modal .btn-primary:active:not(:disabled) {
       transform: translateY(0);
       box-shadow: 0 2px 4px rgba(0, 123, 255, 0.2);
     }
 
-    .btn-primary:disabled {
+    .size-advice-modal .btn-primary:disabled {
       background-color: #6c757d;
       cursor: not-allowed;
       opacity: 0.6;
       box-shadow: none;
     }
 
-    .btn-secondary {
+    .size-advice-modal .btn-secondary {
       background-color: #6c757d;
       color: white;
     }
 
-    .btn-secondary:hover {
+    .size-advice-modal .btn-secondary:hover {
       background-color: #545b62;
       box-shadow: 0 4px 8px rgba(108, 117, 125, 0.3);
       transform: translateY(-1px);
     }
 
-    .btn-secondary:active {
+    .size-advice-modal .btn-secondary:active {
       transform: translateY(0);
       box-shadow: 0 2px 4px rgba(108, 117, 125, 0.2);
     }
@@ -1715,7 +1725,7 @@
         flex-direction: column-reverse;
       }
 
-      .btn {
+      .size-advice-modal .btn {
         width: 100%;
         padding: 14px 20px;
         font-size: 15px;
@@ -1723,11 +1733,11 @@
         border-radius: 8px;
       }
 
-      .btn-primary {
+      .size-advice-modal .btn-primary {
         order: 1;
       }
 
-      .btn-secondary {
+      .size-advice-modal .btn-secondary {
         order: 2;
       }
     }

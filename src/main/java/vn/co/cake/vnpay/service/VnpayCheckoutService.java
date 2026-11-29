@@ -141,8 +141,6 @@ public class VnpayCheckoutService {
     }
 
     static BigDecimal grandTotal(Order order) {
-        BigDecimal total = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
-        BigDecimal shipping = order.getShippingFee() != null ? order.getShippingFee() : BigDecimal.ZERO;
-        return total.add(shipping);
+        return BigDecimal.valueOf(vn.co.cake.payment.support.CheckoutQuote.payable(order));
     }
 }

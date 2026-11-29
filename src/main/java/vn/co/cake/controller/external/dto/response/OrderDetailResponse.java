@@ -12,6 +12,8 @@ import vn.co.cake.entity.Account;
 
 import vn.co.cake.entity.Order;
 
+import vn.co.cake.payment.support.CheckoutQuote;
+
 import vn.co.cake.service.external.PancakeOrderStatus;
 
 import vn.co.cake.utils.DateUtil;
@@ -65,6 +67,11 @@ public class OrderDetailResponse {
     private String note;
 
     private String voucher;
+
+    private BigDecimal voucherDiscount;
+
+    /** Số khách phải trả: tiền hàng trừ voucher cộng phí ship. Null trên đơn cũ tính là 0. */
+    private long payable;
 
     private boolean deleted;
 
@@ -148,6 +155,12 @@ public class OrderDetailResponse {
         this.phone = order.getPhone();
 
         this.note = order.getNote();
+
+        this.voucher = order.getVoucher();
+
+        this.voucherDiscount = order.getVoucherDiscount();
+
+        this.payable = CheckoutQuote.payable(order);
 
         this.deleted = order.isDeleted();
 

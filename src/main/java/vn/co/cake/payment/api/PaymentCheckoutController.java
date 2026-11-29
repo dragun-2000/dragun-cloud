@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import lombok.extern.slf4j.Slf4j;
 import vn.co.cake.controller.BaseController;
 import vn.co.cake.exception.CommonServletException;
+import vn.co.cake.exception.PriceChangedException;
 import vn.co.cake.payment.PaymentConstants;
 import vn.co.cake.payment.config.VietQrProperties;
 import vn.co.cake.payment.dto.PaymentCheckoutResponse;
@@ -94,6 +95,8 @@ public class PaymentCheckoutController extends BaseController {
                 return ResponseEntity.ok(response);
             }
             return errorResponse(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không được hỗ trợ: " + paymentMethod);
+        } catch (PriceChangedException ex) {
+            return errorResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
         } catch (CommonServletException ex) {
             log.warn("Payment create failed (business): accountId={}, method={}, message={}",
                     loginInfo.getId(), paymentMethod, ex.getMessage());

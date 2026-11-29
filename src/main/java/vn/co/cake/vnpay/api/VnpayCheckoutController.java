@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import lombok.extern.slf4j.Slf4j;
 import vn.co.cake.controller.BaseController;
 import vn.co.cake.exception.CommonServletException;
+import vn.co.cake.exception.PriceChangedException;
 import vn.co.cake.request.OrderDetailRequest;
 import vn.co.cake.response.CommonResponse;
 import vn.co.cake.security.user.UserLoginInfo;
@@ -62,6 +63,8 @@ public class VnpayCheckoutController extends BaseController {
             VnpayCheckoutResponse response = vnpayCheckoutService.startCheckout(
                     loginInfo.getId(), cartItems, request, resolveClientIp(httpRequest), session);
             return ResponseEntity.ok(response);
+        } catch (PriceChangedException ex) {
+            return errorResponse(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
         } catch (CommonServletException ex) {
             log.warn("VNPAY create rejected accountId={}: {}", loginInfo.getId(), ex.getMessage());
             return errorResponse(HttpStatus.BAD_REQUEST, ex.getMessage());

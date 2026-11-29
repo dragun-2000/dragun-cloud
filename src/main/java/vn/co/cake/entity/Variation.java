@@ -3,6 +3,8 @@ package vn.co.cake.entity;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
@@ -32,6 +34,17 @@ public class Variation extends BaseEntity {
     
     @Column(name = "retail_price")
     private Long retailPrice;
+
+    /** Phần trăm giảm của riêng variation này. Null nghĩa là chưa đặt. */
+    private BigDecimal discount;
+
+    /** Tiền giảm trên một cái. */
+    @Column(name = "discount_price")
+    private BigDecimal discountPrice;
+
+    /** Giá bán sau giảm. Null khi giá niêm yết không hợp lệ. */
+    @Column(name = "final_price")
+    private BigDecimal finalPrice;
     
     @Column(name = "total_quantity")
     private Long totalQuantity;
