@@ -356,7 +356,7 @@ public class PancakePosService {
     }
     
     /**
-     * Job định kỳ và nút AM002: gom mọi đơn chưa kết thúc theo SĐT, gọi Pancake rồi lưu status / tracking.
+     * Job định kỳ và nút AM002: chỉ đơn có tên hoặc mã Pancake còn mở, gọi Pancake rồi lưu status / tracking.
      * Mỗi đơn ghi DB trong transaction riêng; GET lỗi không đẩy pancake_synced_at.
      *
      * @return số đơn đã ghi trạng thái

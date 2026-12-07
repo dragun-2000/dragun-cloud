@@ -8,7 +8,8 @@ import vn.co.cake.service.external.PancakePosService;
 
 /**
  * Đồng bộ trạng thái / tracking từ Pancake POS vào bảng orders mỗi giờ (màn admin).
- * Lấy hết đơn còn trạng thái giao hàng mở. Lịch sử khách tự refresh khi mở /order-history.
+ * Chỉ đơn đã có trạng thái Pancake còn mở (Mới, Đã xác nhận, Đã gửi hàng, Đang đóng hàng, Chờ chuyển hàng).
+ * Lịch sử khách tự refresh khi mở /order-history.
  */
 @Component
 @Slf4j
@@ -22,7 +23,7 @@ public class Job003 {
 
     @Scheduled(cron = "0 0 * * * ?")
     public void syncOrdersFromPancake() {
-        log.info("Job003: Bắt đầu đồng bộ Pancake cho mọi đơn chưa kết thúc");
+        log.info("Job003: Bắt đầu đồng bộ Pancake cho đơn còn trạng thái Pancake mở");
         try {
             int synced = pancakePosService.syncOrdersFromPancakeHourly();
             log.info("Job003: Hoàn tất đồng bộ Pancake, đã ghi {} đơn", synced);

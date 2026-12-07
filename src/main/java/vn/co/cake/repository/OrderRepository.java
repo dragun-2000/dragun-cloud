@@ -30,16 +30,15 @@ public interface OrderRepository extends JpaRepository<Order, Long>, CustomOrder
     Optional<Order> findFirstByCodeAndAccountIdAndDeletedFalse(String code, Long accountId);
 
     /**
-     * Job003 và nút AM002: mọi đơn còn trạng thái giao hàng mở.
-     * {@code names}/{@code codes} lấy từ {@code PancakeFulfillmentStatus} — không hardcode lệch.
+     * Job003 và nút AM002: chỉ đơn đã có trạng thái Pancake còn mở.
+     * Không lấy đơn chưa có tên và mã Pancake. Không lọc theo {@code orders.status}.
+     * {@code names}/{@code codes} lấy từ {@code PancakeFulfillmentStatus}.
      */
     @Query(
         value = "SELECT * FROM orders o WHERE o.deleted = false "
-                + "AND o.status NOT IN ('AWAITING_PAYMENT', 'CANCELLED') "
                 + "AND o.phone IS NOT NULL AND TRIM(o.phone) <> '' "
                 + "AND ("
-                + "o.pancake_status_name IS NULL OR TRIM(o.pancake_status_name) = '' "
-                + "OR o.pancake_status_name IN (:names) "
+                + "o.pancake_status_name IN (:names) "
                 + "OR o.pancake_status_code IN (:codes)"
                 + ") "
                 + "ORDER BY o.created DESC",
