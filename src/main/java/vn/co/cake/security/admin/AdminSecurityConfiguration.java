@@ -73,7 +73,7 @@ public class AdminSecurityConfiguration extends WebSecurityConfigurerAdapter {
             .permitAll()
             .usernameParameter("username").passwordParameter("password")
             .and()
-            .rememberMe().key("uniqueAndSecret").tokenValiditySeconds(1296000) // 15 days expired
+            .rememberMe().key("uniqueAndSecretxxxxxxxxxxxxxxxxxxxxx").tokenValiditySeconds(1296000) // 15 days expired
         ;
 
         http.logout()
@@ -85,7 +85,7 @@ public class AdminSecurityConfiguration extends WebSecurityConfigurerAdapter {
             .permitAll()
             .and()
             .rememberMe()
-            .key("uniqueAndSecret")
+            .key("uniqueAndSecretxxxxxxxxxxxxxxxxxxxxx")
             .userDetailsService(adminDetailsService)
         ;
 
